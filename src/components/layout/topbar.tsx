@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Menu, Search, ShieldCheck } from "lucide-react";
+import { Menu, Search, ShieldCheck, Sun, Moon } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
+import { useTheme } from "@/context/theme-context";
 import { Badge } from "@/components/ui/badge";
 import { CommandPalette } from "@/components/layout/command-palette";
 
@@ -12,6 +13,7 @@ interface TopbarProps {
 
 export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const { user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [commandOpen, setCommandOpen] = useState(false);
 
   // Global Cmd+K / Ctrl+K keyboard shortcut handler
@@ -29,7 +31,7 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 w-full items-center justify-between border-b border-border/80 bg-background/80 px-4 sm:px-6 backdrop-blur-md">
+      <header className="sticky top-0 z-30 flex h-14 w-full items-center justify-between border-b border-border/80 bg-background/80 px-4 sm:px-6 backdrop-blur-md transition-colors">
         {/* Left: Mobile Toggle & Quick Title */}
         <div className="flex items-center gap-3">
           <button
@@ -49,8 +51,8 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
           </div>
         </div>
 
-        {/* Right: Status & Quick Commands */}
-        <div className="flex items-center gap-3">
+        {/* Right: Status, Theme Toggle & Quick Commands */}
+        <div className="flex items-center gap-2.5">
           {/* Interactive Command shortcut prompt */}
           <button
             onClick={() => setCommandOpen(true)}
@@ -64,9 +66,23 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
             </kbd>
           </button>
 
+          {/* Theme Toggle Button */}
+          <button
+            onClick={toggleTheme}
+            aria-label="Toggle Theme"
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/30 hover:bg-secondary hover:text-foreground text-muted-foreground transition-colors active:scale-95"
+            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4 text-amber-400 transition-transform duration-200 hover:rotate-45" />
+            ) : (
+              <Moon className="h-4 w-4 text-sky-600 transition-transform duration-200 hover:-rotate-12" />
+            )}
+          </button>
+
           {/* Account status badge */}
           {user?.status === "active" ? (
-            <div className="flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-950/40 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium">
+            <div className="flex items-center gap-1.5 text-xs text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-950/40 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium">
               <ShieldCheck className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Verified</span>
             </div>
