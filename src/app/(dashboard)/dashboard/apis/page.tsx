@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/auth-context";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -27,25 +27,29 @@ export default function ApiKeysManagementPage() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newKeyResult, setNewKeyResult] = useState<{ apiKey: ApiKeyRecord; rawSecret: string } | null>(null);
 
-  const loadData = useCallback(async () => {
-    if (!user) return;
-    try {
-      const [userKeys, userStats] = await Promise.all([
-        ApiKeyService.listUserKeys(user.uid),
-        ApiKeyService.getSlotStats(user.uid),
-      ]);
-      setKeys(userKeys);
-      setStats(userStats);
-    } catch (err) {
-      console.error("[ApiKeysManagementPage] Load error:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
-
+  // Real-time Firestore subscription with proper lifecycle cleanup
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (!user) return;
+    setLoading(true);
+
+    const unsubscribe = ApiKeyService.subscribeUserKeys(
+      user.uid,
+      (liveKeys, liveStats) => {
+        setKeys(liveKeys);
+        setStats(liveStats);
+        setLoading(false);
+      },
+      (err) => {
+        console.warn("[ApiKeysPage] Realtime subscription notice:", err);
+      }
+    );
+
+    return () => {
+      if (typeof unsubscribe === "function") {
+        unsubscribe();
+      }
+    };
+  }, [user]);
 
   return (
     <div className="space-y-6">
@@ -69,15 +73,16 @@ export default function ApiKeysManagementPage() {
 
       {/* List */}
       {loading ? (
-        <div className="rounded-xl border border-border/80 bg-card/40 p-8 text-center text-xs text-muted-foreground">
-          Loading API keys...
+        <div className="rounded-xl border border-border/80 bg-card/40 p-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
+          <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+          <span>Loading API keys...</span>
         </div>
       ) : (
         <ApiList
           keys={keys}
           stats={stats}
           onOpenCreate={() => setCreateModalOpen(true)}
-          onRefresh={loadData}
+          onRefresh={() => {}}
         />
       )}
 
@@ -87,7 +92,6 @@ export default function ApiKeysManagementPage() {
         onClose={() => setCreateModalOpen(false)}
         onSuccess={(res) => {
           setNewKeyResult(res);
-          loadData();
         }}
       />
 

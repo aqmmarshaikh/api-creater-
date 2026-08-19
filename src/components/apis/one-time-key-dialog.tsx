@@ -59,6 +59,24 @@ export function OneTimeKeyDialog({ apiKey, rawSecret, open, onClose }: OneTimeKe
           </div>
         </div>
 
+        {/* Quick Test Command Code Block */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">Quick Test Command (cURL)</span>
+            <span className="text-[11px]">Copy & run in terminal</span>
+          </div>
+          <div className="rounded-lg border border-border/80 bg-zinc-950 p-3 font-mono text-xs text-zinc-200 flex items-center justify-between gap-2 overflow-x-auto">
+            <code className="whitespace-pre">
+              {`curl -X GET "${typeof window !== "undefined" ? window.location.origin : "http://localhost:3000"}/api/v1/test/auth" \\\n  -H "X-API-Key: ${rawSecret}"`}
+            </code>
+            <CopyButton
+              value={`curl -X GET "${typeof window !== "undefined" ? window.location.origin : "http://localhost:3000"}/api/v1/test/auth" -H "X-API-Key: ${rawSecret}"`}
+              successMessage="Test command copied to clipboard"
+              className="shrink-0 h-8 w-8 bg-zinc-800 hover:bg-zinc-700 text-zinc-100"
+            />
+          </div>
+        </div>
+
         {/* Lifetime Rules Reminder */}
         <div className="rounded-lg border border-border/60 bg-secondary/20 p-3 text-xs text-muted-foreground space-y-1">
           <div className="flex items-center gap-2 font-medium text-foreground">

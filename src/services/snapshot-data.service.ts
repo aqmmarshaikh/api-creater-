@@ -1,5 +1,16 @@
 import { db } from "@/lib/firebase/client";
-import { doc, getDoc, setDoc, collection, query, where, getDocs, limit as firestoreLimit } from "firebase/firestore";
+import {
+  doc,
+  getDoc,
+  setDoc,
+  deleteDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  onSnapshot,
+  limit as firestoreLimit,
+} from "firebase/firestore";
 import { WebsiteSnapshotRecord, PageSnapshotRecord } from "@/types/snapshot";
 import { WebsiteKnowledgeDataset } from "@/types/ai";
 import { AiAnalysisRepository } from "@/repositories/ai-analysis.repository";
@@ -84,6 +95,69 @@ export class SnapshotDataService {
   }
 
   /**
+   * Subscribes to real-time updates for user website snapshots using Firestore onSnapshot
+   */
+  static subscribeUserSnapshots(
+    userId: string,
+    onSnapshotsUpdate: (snapshots: WebsiteSnapshotRecord[]) => void,
+    onError?: (error: Error) => void
+  ): () => void {
+    // Deliver memory items immediately
+    const list: WebsiteSnapshotRecord[] = [];
+    for (const snap of Array.from(memorySnapshots.values())) {
+      if (snap.userId === userId && !list.some((s) => s.id === snap.id)) {
+        list.push(snap);
+      }
+    }
+    list.sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
+    if (list.length > 0) {
+      onSnapshotsUpdate(list);
+    }
+
+    if (!db) return () => {};
+
+    try {
+      const q = query(
+        collection(db, "website_snapshots"),
+        where("userId", "==", userId),
+        firestoreLimit(50)
+      );
+
+      const unsubscribe = onSnapshot(
+        q,
+        (snap) => {
+          const liveList: WebsiteSnapshotRecord[] = [];
+          snap.forEach((d) => {
+            const data = d.data() as WebsiteSnapshotRecord;
+            liveList.push(data);
+            memorySnapshots.set(data.id, data);
+          });
+
+          // Merge any recent memory snapshots
+          for (const memSnap of Array.from(memorySnapshots.values())) {
+            if (memSnap.userId === userId && !liveList.some((s) => s.id === memSnap.id)) {
+              liveList.push(memSnap);
+            }
+          }
+
+          liveList.sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
+          onSnapshotsUpdate(liveList);
+        },
+        (err) => {
+          console.warn("[SnapshotDataService.subscribeUserSnapshots] onSnapshot warning:", err);
+          if (onError) onError(err);
+        }
+      );
+
+      return unsubscribe;
+    } catch (err: any) {
+      console.warn("[SnapshotDataService.subscribeUserSnapshots] Setup error:", err);
+      if (onError) onError(err);
+      return () => {};
+    }
+  }
+
+  /**
    * Fetch snapshot record bound to an API key.
    */
   static async getSnapshot(snapshotId: string): Promise<WebsiteSnapshotRecord | null> {
@@ -155,5 +229,33 @@ export class SnapshotDataService {
   static async getKnowledgeDataset(snapshotId: string): Promise<WebsiteKnowledgeDataset | null> {
     const artifact = await AiAnalysisRepository.getArtifactBySnapshot(snapshotId);
     return artifact?.results || null;
+  }
+
+  /**
+   * Delete a website snapshot and its associated page snapshots permanently.
+   */
+  static async deleteSnapshot(snapshotId: string, userId: string): Promise<void> {
+    memorySnapshots.delete(snapshotId);
+    memoryPages.delete(snapshotId);
+
+    try {
+      if (db) {
+        // 1. Delete main snapshot doc
+        const snapRef = doc(db, "website_snapshots", snapshotId);
+        await deleteDoc(snapRef);
+
+        // 2. Delete page snapshots docs
+        const q = query(
+          collection(db, "page_snapshots"),
+          where("snapshotId", "==", snapshotId)
+        );
+        const pagesSnap = await getDocs(q);
+        for (const pageDoc of pagesSnap.docs) {
+          await deleteDoc(pageDoc.ref);
+        }
+      }
+    } catch (e) {
+      console.warn("[SnapshotDataService] Firestore deleteSnapshot error:", e);
+    }
   }
 }

@@ -7,6 +7,7 @@ import {
   getDocs,
   query,
   where,
+  onSnapshot,
   limit as firestoreLimit,
 } from "firebase/firestore";
 
@@ -99,5 +100,89 @@ export class RequestLogRepository {
         return tB - tA;
       })
       .slice(0, maxLimit);
+  }
+
+  /**
+   * Subscribes to real-time updates for user request logs using Firestore onSnapshot
+   */
+  static subscribeUserLogs(
+    userId: string,
+    onLogsUpdate: (logs: RequestLogRecord[]) => void,
+    onError?: (error: Error) => void,
+    maxLimit = 100
+  ): () => void {
+    // Deliver initial memory snapshot immediately for zero-delay display
+    const initialList: RequestLogRecord[] = [];
+    for (const log of memoryLogs) {
+      if (
+        (log.userId === userId || log.userId === "anonymous" || userId === "dev_user_local") &&
+        !initialList.some((l) => l.requestId === log.requestId)
+      ) {
+        initialList.push(log);
+      }
+    }
+    initialList.sort((a, b) => {
+      const tA = typeof a.timestamp === "number" ? a.timestamp : new Date(a.timestamp).getTime();
+      const tB = typeof b.timestamp === "number" ? b.timestamp : new Date(b.timestamp).getTime();
+      return tB - tA;
+    });
+
+    if (initialList.length > 0) {
+      onLogsUpdate(initialList.slice(0, maxLimit));
+    }
+
+    if (!db) {
+      return () => {};
+    }
+
+    try {
+      const q = query(
+        collection(db, "request_logs"),
+        where("userId", "==", userId),
+        firestoreLimit(maxLimit)
+      );
+
+      const unsubscribe = onSnapshot(
+        q,
+        (snap) => {
+          const liveList: RequestLogRecord[] = [];
+          snap.forEach((doc) => {
+            const data = doc.data() as RequestLogRecord;
+            liveList.push(data);
+            if (!memoryLogs.some((l) => l.requestId === data.requestId)) {
+              memoryLogs.unshift(data);
+            }
+          });
+
+          // Merge any recent memory entries for local development
+          for (const memLog of memoryLogs) {
+            if (
+              (memLog.userId === userId || memLog.userId === "anonymous" || userId === "dev_user_local") &&
+              !liveList.some((l) => l.requestId === memLog.requestId)
+            ) {
+              liveList.push(memLog);
+            }
+          }
+
+          liveList.sort((a, b) => {
+            const tA = typeof a.timestamp === "number" ? a.timestamp : new Date(a.timestamp).getTime();
+            const tB = typeof b.timestamp === "number" ? b.timestamp : new Date(b.timestamp).getTime();
+            return tB - tA;
+          });
+
+          onLogsUpdate(liveList.slice(0, maxLimit));
+        },
+        (err) => {
+          console.warn("[RequestLogRepository.subscribeUserLogs] onSnapshot warning:", err);
+          if (onError) onError(err);
+        }
+      );
+
+      return unsubscribe;
+    } catch (err: any) {
+      console.warn("[RequestLogRepository.subscribeUserLogs] Setup error:", err);
+      if (onError) onError(err);
+      return () => {};
+    }
   }
 }

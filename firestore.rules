@@ -50,6 +50,17 @@ service cloud.firestore {
       allow write: if false; // Only written server-side by API Gateway
     }
 
+    // 3b. Telemetry Logs & Aggregates
+    match /telemetryLogs/{logId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow write: if false; // Written server-side by API Gateway
+    }
+
+    match /telemetryAggregates/{aggregateId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow write: if false; // Written server-side by API Gateway
+    }
+
     // 4. Website Snapshots
     match /websiteSnapshots/{snapshotId} {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;

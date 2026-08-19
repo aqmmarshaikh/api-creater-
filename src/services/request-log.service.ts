@@ -15,4 +15,16 @@ export class RequestLogService {
   static async logRequest(entry: RequestLogRecord): Promise<void> {
     return RequestLogRepository.logRequest(entry);
   }
+
+  /**
+   * Subscribes to real-time Firestore log stream
+   */
+  static subscribeUserLogs(
+    userId: string,
+    onLogsUpdate: (logs: RequestLogRecord[]) => void,
+    onError?: (error: Error) => void,
+    maxLimit = 100
+  ): () => void {
+    return RequestLogRepository.subscribeUserLogs(userId, onLogsUpdate, onError, maxLimit);
+  }
 }

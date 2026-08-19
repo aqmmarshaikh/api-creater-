@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/auth-context";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { ApiKeyRecord, ApiSlotStats } from "@/types/api-key";
 import { ApiKeyService } from "@/services/api-key.service";
+import { SnapshotDataService } from "@/services/snapshot-data.service";
+import { WebsiteSnapshotRecord } from "@/types/snapshot";
 import { ApiSlotIndicator } from "@/components/apis/api-slot-indicator";
 import { ApiList } from "@/components/apis/api-list";
 import { CreateApiModal } from "@/components/apis/create-api-modal";
@@ -17,6 +19,7 @@ import Link from "next/link";
 export default function DashboardOverviewPage() {
   const { user } = useAuth();
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
+  const [snapshots, setSnapshots] = useState<WebsiteSnapshotRecord[]>([]);
   const [stats, setStats] = useState<ApiSlotStats>({
     usedSlots: 0,
     totalSlots: 5,
@@ -29,29 +32,41 @@ export default function DashboardOverviewPage() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newKeyResult, setNewKeyResult] = useState<{ apiKey: ApiKeyRecord; rawSecret: string } | null>(null);
 
-  const loadData = useCallback(async () => {
+  // Real-time Firestore onSnapshot listeners with clean unmount lifecycle
+  useEffect(() => {
     if (!user) return;
-    try {
-      const [userKeys, userStats] = await Promise.all([
-        ApiKeyService.listUserKeys(user.uid),
-        ApiKeyService.getSlotStats(user.uid),
-      ]);
-      setKeys(userKeys);
-      setStats(userStats);
-    } catch (err) {
-      console.error("[DashboardOverviewPage] Load error:", err);
-    } finally {
-      setLoading(false);
-    }
+    setLoading(true);
+
+    const unsubKeys = ApiKeyService.subscribeUserKeys(
+      user.uid,
+      (liveKeys, liveStats) => {
+        setKeys(liveKeys);
+        setStats(liveStats);
+        setLoading(false);
+      },
+      (err) => {
+        console.warn("[DashboardOverview] Keys subscription notice:", err);
+      }
+    );
+
+    const unsubSnapshots = SnapshotDataService.subscribeUserSnapshots(
+      user.uid,
+      (liveSnapshots) => {
+        setSnapshots(liveSnapshots);
+      },
+      (err) => {
+        console.warn("[DashboardOverview] Snapshots subscription notice:", err);
+      }
+    );
+
+    return () => {
+      if (typeof unsubKeys === "function") unsubKeys();
+      if (typeof unsubSnapshots === "function") unsubSnapshots();
+    };
   }, [user]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  // Aggregate real statistics
+  // Aggregate real-time statistics directly from authoritative Firestore docs
   const totalRequestsUsed = keys.reduce((acc, k) => acc + (k.requestCount || 0), 0);
-  const activeKeys = keys.filter((k) => k.status === "active");
 
   return (
     <div className="space-y-8">
@@ -113,9 +128,9 @@ export default function DashboardOverviewPage() {
             <Globe className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold font-mono text-foreground">0</div>
+            <div className="text-2xl font-bold font-mono text-foreground">{snapshots.length}</div>
             <p className="text-[11px] text-muted-foreground mt-1">
-              Crawler module ready (Part 5)
+              Live intelligence snapshots
             </p>
           </CardContent>
         </Card>
@@ -157,15 +172,16 @@ export default function DashboardOverviewPage() {
         </div>
 
         {loading ? (
-          <div className="rounded-xl border border-border/80 bg-card/40 p-8 text-center text-xs text-muted-foreground">
-            Loading API keys...
+          <div className="rounded-xl border border-border/80 bg-card/40 p-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
+            <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+            <span>Loading live data...</span>
           </div>
         ) : (
           <ApiList
             keys={keys}
             stats={stats}
             onOpenCreate={() => setCreateModalOpen(true)}
-            onRefresh={loadData}
+            onRefresh={() => {}}
           />
         )}
       </div>
@@ -176,7 +192,6 @@ export default function DashboardOverviewPage() {
         onClose={() => setCreateModalOpen(false)}
         onSuccess={(res) => {
           setNewKeyResult(res);
-          loadData();
         }}
       />
 

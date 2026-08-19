@@ -14,13 +14,17 @@ export function CopyButton({
   value,
   successMessage = "Copied to clipboard",
   className,
+  onClick: externalOnClick,
   ...props
 }: CopyButtonProps) {
   const [copied, setCopied] = React.useState(false);
   const { success, error } = useToast();
 
-  const onCopy = async (e: React.MouseEvent) => {
+  const onCopy = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
+    if (externalOnClick) {
+      externalOnClick(e);
+    }
     try {
       await navigator.clipboard.writeText(value);
       setCopied(true);

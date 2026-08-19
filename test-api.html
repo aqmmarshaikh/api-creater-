@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TechyBoy API Gateway Tester</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --card-bg: #1e293b;
+      --border-color: #334155;
+      --accent-blue: #38bdf8;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      padding: 2rem;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 1rem;
+    }
+
+    h1 {
+      font-size: 1.75rem;
+      color: var(--accent-blue);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    p.subtitle {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      margin-top: 0.25rem;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+    }
+
+    .form-group {
+      margin-bottom: 1.25rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      background: #090d16;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      color: var(--text-main);
+      font-family: 'Fira Code', monospace;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    button {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 0.85rem 1.5rem;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      width: 100%;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.99); }
+
+    .metrics-bar {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 1rem;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.85rem;
+    }
+
+    .metric-badge {
+      background: #090d16;
+      padding: 0.5rem 0.85rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .badge-ok { color: var(--accent-green); border-color: var(--accent-green); }
+    .badge-err { color: var(--accent-red); border-color: var(--accent-red); }
+
+    pre {
+      background: #060911;
+      padding: 1.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      overflow-x: auto;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      max-height: 400px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>⚡ TechyBoy API Gateway Tester</h1>
+      <p class="subtitle">Standalone browser testing suite for your custom website APIs</p>
+    </header>
+
+    <div class="card">
+      <div class="form-group">
+        <label for="baseUrl">Base API Server URL</label>
+        <input type="text" id="baseUrl" value="http://localhost:3000" placeholder="http://localhost:3000">
+      </div>
+
+      <div class="form-group">
+        <label for="apiKey">X-API-Key Header</label>
+        <input type="text" id="apiKey" value="" placeholder="TB_live_xxxxxxxxxxxxxxxxxxxxxxxx">
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="endpoint">Endpoint Scope</label>
+          <select id="endpoint" onchange="toggleAskBody()">
+            <option value="/api/v1/test/auth">GET /api/v1/test/auth (Auth & Quota Check)</option>
+            <option value="/api/v1/website">GET /api/v1/website (Bound Website Summary)</option>
+            <option value="/api/v1/pages">GET /api/v1/pages (Crawled Pages List)</option>
+            <option value="/api/v1/ask">POST /api/v1/ask (AI Grounded Q&A Query)</option>
+            <option value="/api/health">GET /api/health (System Health Check - Public)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>&nbsp;</label>
+          <button onclick="executeApiTest()">🚀 Send Request</button>
+        </div>
+      </div>
+
+      <div class="form-group" id="askContainer" style="display: none;">
+        <label for="questionInput">Ask AI Question Payload (JSON)</label>
+        <textarea id="questionInput" rows="3">{"question": "What is the primary purpose and content of this website?"}</textarea>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="metrics-bar" id="metricsBar" style="display: none;">
+        <div class="metric-badge" id="statusBadge">Status: ---</div>
+        <div class="metric-badge" id="latencyBadge">Latency: 0ms</div>
+        <div class="metric-badge" id="quotaBadge">Quota Remaining: ---</div>
+      </div>
+
+      <label>Response Body (JSON Output)</label>
+      <pre id="jsonOutput">// Click "Send Request" to test your API key and inspect live gateway response...</pre>
+    </div>
+  </div>
+
+  <script>
+    function toggleAskBody() {
+      const ep = document.getElementById('endpoint').value;
+      const askBox = document.getElementById('askContainer');
+      askBox.style.display = (ep === '/api/v1/ask') ? 'block' : 'none';
+    }
+
+    async function executeApiTest() {
+      const baseUrl = document.getElementById('baseUrl').value.replace(/\/$/, '');
+      const apiKey = document.getElementById('apiKey').value.trim();
+      const endpoint = document.getElementById('endpoint').value;
+      const jsonOutput = document.getElementById('jsonOutput');
+      const metricsBar = document.getElementById('metricsBar');
+      const statusBadge = document.getElementById('statusBadge');
+      const latencyBadge = document.getElementById('latencyBadge');
+      const quotaBadge = document.getElementById('quotaBadge');
+
+      if (endpoint !== '/api/health' && !apiKey) {
+        alert('Please enter your X-API-Key (e.g. TB_live_...) to test this endpoint.');
+        return;
+      }
+
+      jsonOutput.innerText = "Sending request to " + baseUrl + endpoint + "...";
+      metricsBar.style.display = "flex";
+
+      const headers = {
+        'Content-Type': 'application/json'
+      };
+      if (apiKey) {
+        headers['X-API-Key'] = apiKey;
+      }
+
+      const method = endpoint === '/api/v1/ask' ? 'POST' : 'GET';
+      const options = { method, headers };
+
+      if (endpoint === '/api/v1/ask') {
+        try {
+          const rawPayload = document.getElementById('questionInput').value;
+          options.body = JSON.stringify(JSON.parse(rawPayload));
+        } catch(e) {
+          jsonOutput.innerText = "❌ Invalid JSON payload in Question box.";
+          return;
+        }
+      }
+
+      const startTime = performance.now();
+      try {
+        const res = await fetch(baseUrl + endpoint, options);
+        const latency = Math.round(performance.now() - startTime);
+        const data = await res.json().catch(() => ({ raw: "Non-JSON response received" }));
+
+        // Update Badges
+        statusBadge.innerText = `Status: ${res.status} ${res.statusText}`;
+        statusBadge.className = `metric-badge ${res.ok ? 'badge-ok' : 'badge-err'}`;
+        latencyBadge.innerText = `Latency: ${latency}ms`;
+
+        const remaining = res.headers.get('X-API-Quota-Remaining');
+        const limit = res.headers.get('X-API-Quota-Limit');
+        const used = res.headers.get('X-API-Quota-Used');
+        if (remaining !== null) {
+          quotaBadge.innerText = `Quota: ${used}/${limit} (${remaining} left)`;
+        } else {
+          quotaBadge.innerText = `Quota: N/A`;
+        }
+
+        jsonOutput.innerText = JSON.stringify(data, null, 2);
+      } catch (err) {
+        statusBadge.innerText = `Status: Network Error`;
+        statusBadge.className = `metric-badge badge-err`;
+        jsonOutput.innerText = `❌ Request failed. Is your local server running on ${baseUrl}?\nError details: ${err.message}`;
+      }
+    }
+  </script>
+</body>
+</html>

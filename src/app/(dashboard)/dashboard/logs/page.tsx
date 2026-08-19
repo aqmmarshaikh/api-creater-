@@ -1,39 +1,53 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useAuth } from "@/context/auth-context";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RequestLogRecord } from "@/types/request-log";
 import { RequestLogService } from "@/services/request-log.service";
-import { RefreshCw, FileText, Search, Activity, ShieldAlert, CheckCircle2, Clock } from "lucide-react";
+import { RefreshCw, FileText, Search, Activity, ShieldAlert, CheckCircle2, Clock, Radio } from "lucide-react";
 
 export default function LogsPage() {
   const { user } = useAuth();
   const [logs, setLogs] = useState<RequestLogRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [liveStatus, setLiveStatus] = useState<"connected" | "reconnecting" | "offline">("connected");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "2xx" | "4xx" | "429">("all");
+  const [latestRequestId, setLatestRequestId] = useState<string | null>(null);
 
-  const loadLogs = useCallback(async () => {
-    setLoading(true);
-    try {
-      const uid = user?.uid || "dev_user_local";
-      const records = await RequestLogService.listUserLogs(uid, 100);
-      setLogs(records);
-    } catch (err) {
-      console.error("[LogsPage] Failed to load request logs:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
-
+  // Set up real-time listener with proper lifecycle cleanup
   useEffect(() => {
-    loadLogs();
-  }, [loadLogs]);
+    const uid = user?.uid || "dev_user_local";
+    setLoading(true);
+
+    const unsubscribe = RequestLogService.subscribeUserLogs(
+      uid,
+      (liveLogs) => {
+        if (liveLogs.length > 0) {
+          setLatestRequestId(liveLogs[0].requestId);
+        }
+        setLogs(liveLogs);
+        setLoading(false);
+        setLiveStatus("connected");
+      },
+      (err) => {
+        console.warn("[LogsPage] Live connection notice:", err);
+        setLiveStatus("reconnecting");
+      },
+      100
+    );
+
+    // Guaranteed cleanup on unmount or user change
+    return () => {
+      if (typeof unsubscribe === "function") {
+        unsubscribe();
+      }
+    };
+  }, [user]);
 
   // Filter logs
   const filteredLogs = logs.filter((log) => {
@@ -83,27 +97,48 @@ export default function LogsPage() {
 
   const formatTimestamp = (ts: number | Date) => {
     const d = typeof ts === "number" ? new Date(ts) : ts;
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) +
+    return (
+      d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) +
       " · " +
-      d.toLocaleDateString([], { month: "short", day: "numeric" });
+      d.toLocaleDateString([], { month: "short", day: "numeric" })
+    );
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Request Logs & Telemetry"
-        description="Inspect safe API request headers, response status codes, latencies, and sanitized metadata."
+        description="Real-time stream of safe API request headers, response status codes, latencies, and sanitized telemetry."
         action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadLogs}
-            disabled={loading}
-            className="h-9 gap-2 shadow-sm"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh Logs
-          </Button>
+          <div className="flex items-center gap-2">
+            {/* Live Real-time Status Pill */}
+            <div
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border shadow-xs transition-colors ${
+                liveStatus === "connected"
+                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                  : liveStatus === "reconnecting"
+                  ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                  : "bg-muted text-muted-foreground border-border"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  liveStatus === "connected"
+                    ? "bg-emerald-400 animate-pulse"
+                    : liveStatus === "reconnecting"
+                    ? "bg-amber-400 animate-ping"
+                    : "bg-muted-foreground"
+                }`}
+              />
+              <span className="text-[11px] font-mono">
+                {liveStatus === "connected"
+                  ? "Live Realtime"
+                  : liveStatus === "reconnecting"
+                  ? "Reconnecting..."
+                  : "Offline"}
+              </span>
+            </div>
+          </div>
         }
       />
 
@@ -111,7 +146,7 @@ export default function LogsPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="rounded-xl border border-border/80 bg-card p-4 space-y-1 shadow-sm">
           <div className="text-xs text-muted-foreground font-medium flex items-center justify-between">
-            <span>Total Requests Logged</span>
+            <span>Total Processed</span>
             <Activity className="h-3.5 w-3.5 text-primary" />
           </div>
           <div className="text-2xl font-bold font-mono text-foreground">{logs.length}</div>
@@ -198,8 +233,9 @@ export default function LogsPage() {
 
       {/* Logs Table / Empty State */}
       {loading ? (
-        <div className="rounded-xl border border-border/80 bg-card/40 p-12 text-center text-xs text-muted-foreground">
-          Loading audit logs...
+        <div className="rounded-xl border border-border/80 bg-card/40 p-12 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
+          <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+          <span>Connecting to realtime log stream...</span>
         </div>
       ) : filteredLogs.length === 0 ? (
         <EmptyState
@@ -226,42 +262,50 @@ export default function LogsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40 font-mono">
-                {filteredLogs.map((log) => (
-                  <tr key={log.requestId} className="hover:bg-muted/20 transition-colors">
-                    <td className="py-3 px-4 font-sans">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded font-mono ${
-                            log.method === "POST"
-                              ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                              : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
-                          }`}
-                        >
-                          {log.method}
-                        </span>
-                        <span className="font-mono text-foreground font-medium">
-                          {log.endpoint}
-                        </span>
-                      </div>
-                      {log.errorCode && (
-                        <div className="text-[11px] text-red-400/90 font-mono mt-0.5">
-                          Error: {log.errorCode}
+                {filteredLogs.map((log) => {
+                  const isNew = log.requestId === latestRequestId;
+                  return (
+                    <tr
+                      key={log.requestId}
+                      className={`hover:bg-muted/20 transition-all duration-300 ${
+                        isNew ? "bg-primary/5" : ""
+                      }`}
+                    >
+                      <td className="py-3 px-4 font-sans">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded font-mono ${
+                              log.method === "POST"
+                                ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                : "bg-blue-500/10 text-blue-400 border border-blue-500/20"
+                            }`}
+                          >
+                            {log.method}
+                          </span>
+                          <span className="font-mono text-foreground font-medium">
+                            {log.endpoint}
+                          </span>
                         </div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">{getStatusBadge(log.statusCode)}</td>
-                    <td className="py-3 px-4 text-muted-foreground">{log.latencyMs}ms</td>
-                    <td className="py-3 px-4 text-muted-foreground">
-                      {log.apiKeyLastFour ? `TB_live_••••${log.apiKeyLastFour}` : "—"}
-                    </td>
-                    <td className="py-3 px-4 text-muted-foreground text-[11px]">
-                      {log.requestId}
-                    </td>
-                    <td className="py-3 px-4 text-right text-muted-foreground font-sans text-[11px]">
-                      {formatTimestamp(log.timestamp)}
-                    </td>
-                  </tr>
-                ))}
+                        {log.errorCode && (
+                          <div className="text-[11px] text-red-400/90 font-mono mt-0.5">
+                            Error: {log.errorCode}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">{getStatusBadge(log.statusCode)}</td>
+                      <td className="py-3 px-4 text-muted-foreground">{log.latencyMs}ms</td>
+                      <td className="py-3 px-4 text-muted-foreground">
+                        {log.apiKeyLastFour ? `TB_live_••••${log.apiKeyLastFour}` : "—"}
+                      </td>
+                      <td className="py-3 px-4 text-muted-foreground text-[11px]">
+                        {log.requestId}
+                      </td>
+                      <td className="py-3 px-4 text-right text-muted-foreground font-sans text-[11px]">
+                        {formatTimestamp(log.timestamp)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

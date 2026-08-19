@@ -6,10 +6,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Globe, Plus, Sparkles, ExternalLink, Play, Layers, Palette, Type, Code, Key } from "lucide-react";
+import { Globe, Plus, Sparkles, Layers, Palette, Type, Code, Key, Trash2 } from "lucide-react";
+import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast";
 import { AnalyzeWebsiteModal } from "@/components/websites/analyze-website-modal";
-import { CreateApiModal } from "@/components/apis/create-api-modal";
-import { ApiKeyService } from "@/services/api-key.service";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
 import { useAuth } from "@/context/auth-context";
 import { WebsiteSnapshotRecord } from "@/types/snapshot";
@@ -18,31 +18,53 @@ import Link from "next/link";
 
 export default function WebsitesPage() {
   const { user } = useAuth();
+  const { success, error } = useToast();
   const [snapshots, setSnapshots] = useState<WebsiteSnapshotRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [analyzeOpen, setAnalyzeOpen] = useState(false);
-  const [createApiOpen, setCreateApiOpen] = useState(false);
-  const [selectedSnapshot, setSelectedSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
+  const [deletingSnap, setDeletingSnap] = useState<WebsiteSnapshotRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const loadSnapshots = async () => {
-    setLoading(true);
-    try {
-      const uid = user?.uid || "dev_local_user";
-      const list = await SnapshotDataService.listUserSnapshots(uid);
-      setSnapshots(list);
-    } catch (e) {
-      console.error("Failed to load snapshots:", e);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Real-time Firestore onSnapshot subscription for user snapshots
   useEffect(() => {
-    loadSnapshots();
+    if (!user) return;
+    setLoading(true);
+
+    const unsubscribe = SnapshotDataService.subscribeUserSnapshots(
+      user.uid,
+      (liveSnapshots) => {
+        setSnapshots(liveSnapshots);
+        setLoading(false);
+      },
+      (err) => {
+        console.warn("[WebsitesPage] Realtime subscription notice:", err);
+      }
+    );
+
+    return () => {
+      if (typeof unsubscribe === "function") {
+        unsubscribe();
+      }
+    };
   }, [user]);
 
   const handleSnapshotCreated = (newSnapshot: WebsiteSnapshotRecord) => {
     setSnapshots((prev) => [newSnapshot, ...prev.filter((s) => s.id !== newSnapshot.id)]);
+  };
+
+  const confirmDeleteSnapshot = async () => {
+    if (!deletingSnap || !user) return;
+    setDeleting(true);
+    try {
+      await SnapshotDataService.deleteSnapshot(deletingSnap.id, user.uid);
+      setSnapshots((prev) => prev.filter((s) => s.id !== deletingSnap.id));
+      success(`Website snapshot for '${deletingSnap.domain}' has been deleted.`);
+      setDeletingSnap(null);
+    } catch (err: any) {
+      error(err.message || "Failed to delete website snapshot.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -155,12 +177,47 @@ export default function WebsitesPage() {
                       View APIs
                     </Button>
                   </Link>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDeletingSnap(snap)}
+                    className="h-7 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+                  >
+                    <Trash2 className="h-3 w-3 mr-1" />
+                    Delete
+                  </Button>
                 </div>
               </CardFooter>
             </Card>
           ))}
         </div>
       )}
+
+      {/* Deletion Confirmation Dialog */}
+      <Dialog open={!!deletingSnap} onOpenChange={(open) => !open && setDeletingSnap(null)}>
+        <DialogHeader>
+          <DialogTitle className="text-destructive flex items-center gap-2">
+            <Trash2 className="h-5 w-5" />
+            Delete Website Snapshot
+          </DialogTitle>
+          <DialogDescription>
+            Are you sure you want to delete snapshot for <strong className="text-foreground">{deletingSnap?.domain}</strong>?
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive-foreground">
+          This snapshot and all extracted page intelligence assets will be permanently removed from your database.
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setDeletingSnap(null)} disabled={deleting}>
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={confirmDeleteSnapshot} loading={deleting}>
+            Confirm Deletion
+          </Button>
+        </DialogFooter>
+      </Dialog>
 
       {/* Analyze Website Modal */}
       <AnalyzeWebsiteModal

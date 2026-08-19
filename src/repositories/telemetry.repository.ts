@@ -1,0 +1,153 @@
+import { db } from "@/lib/firebase/client";
+import { GeminiTelemetryRecord, TelemetryDailyAggregate } from "@/types/telemetry";
+import {
+  collection,
+  doc,
+  setDoc,
+  getDocs,
+  query,
+  where,
+  orderBy,
+  limit,
+  onSnapshot,
+  serverTimestamp,
+  increment,
+} from "firebase/firestore";
+
+export class TelemetryRepository {
+  /**
+   * Logs sanitized metadata-only telemetry record into Firestore
+   */
+  static async logTelemetry(record: GeminiTelemetryRecord): Promise<void> {
+    if (!db) return;
+    try {
+      const ref = doc(collection(db, "telemetryLogs"));
+      const payload = {
+        ...record,
+        id: ref.id,
+        timestamp: serverTimestamp(),
+      };
+      await setDoc(ref, payload);
+    } catch (err) {
+      console.error("[TelemetryRepository.logTelemetry] Error:", err);
+    }
+  }
+
+  /**
+   * Atomically updates daily telemetry aggregate bucket for user
+   */
+  static async updateDailyAggregate(userId: string, record: GeminiTelemetryRecord): Promise<void> {
+    if (!db || !userId) return;
+    try {
+      const dateStr = new Date(record.startedAt).toISOString().split("T")[0]; // YYYY-MM-DD
+      const docId = `${userId}_${dateStr}`;
+      const ref = doc(db, "telemetryAggregates", docId);
+
+      const isSuccess = record.success;
+      const isRateLimit = record.statusCode === 429;
+      const safeModel = (record.model || "gemini-1.5-flash").replace(/\./g, "_");
+      const safeStatus = `status_${record.statusCode}`;
+      const safeError = record.errorCategory ? `err_${record.errorCategory}` : null;
+
+      const updateData: Record<string, any> = {
+        userId,
+        date: dateStr,
+        totalRequests: increment(1),
+        successful: increment(isSuccess ? 1 : 0),
+        failed: increment(isSuccess ? 0 : 1),
+        totalLatencyMs: increment(record.latencyMs || 0),
+        rateLimitEvents: increment(isRateLimit ? 1 : 0),
+        [`modelCounts.${safeModel}`]: increment(1),
+        [`statusCounts.${safeStatus}`]: increment(1),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (safeError) {
+        updateData[`errorCounts.${safeError}`] = increment(1);
+      }
+
+      await setDoc(ref, updateData, { merge: true });
+    } catch (err) {
+      console.error("[TelemetryRepository.updateDailyAggregate] Error:", err);
+    }
+  }
+
+  /**
+   * Realtime subscription for user's recent telemetry logs
+   */
+  static subscribeUserTelemetry(
+    userId: string,
+    onLogsUpdate: (logs: GeminiTelemetryRecord[]) => void,
+    onError?: (error: Error) => void,
+    maxLimit: number = 50
+  ): () => void {
+    if (!db || !userId) return () => {};
+
+    try {
+      const q = query(
+        collection(db, "telemetryLogs"),
+        where("userId", "==", userId),
+        orderBy("timestamp", "desc"),
+        limit(maxLimit)
+      );
+
+      return onSnapshot(
+        q,
+        (snap) => {
+          const records: GeminiTelemetryRecord[] = [];
+          snap.forEach((d) => {
+            records.push({ ...d.data(), id: d.id } as GeminiTelemetryRecord);
+          });
+          onLogsUpdate(records);
+        },
+        (err) => {
+          console.warn("[TelemetryRepository.subscribeUserTelemetry] onSnapshot notice:", err);
+          if (onError) onError(err);
+        }
+      );
+    } catch (err: any) {
+      console.warn("[TelemetryRepository.subscribeUserTelemetry] Setup notice:", err);
+      if (onError) onError(err);
+      return () => {};
+    }
+  }
+
+  /**
+   * Realtime subscription for user's daily aggregated telemetry metrics
+   */
+  static subscribeUserAggregates(
+    userId: string,
+    onAggregatesUpdate: (aggregates: TelemetryDailyAggregate[]) => void,
+    onError?: (error: Error) => void
+  ): () => void {
+    if (!db || !userId) return () => {};
+
+    try {
+      const q = query(
+        collection(db, "telemetryAggregates"),
+        where("userId", "==", userId),
+        orderBy("date", "desc"),
+        limit(30)
+      );
+
+      return onSnapshot(
+        q,
+        (snap) => {
+          const records: TelemetryDailyAggregate[] = [];
+          snap.forEach((d) => {
+            records.push({ ...d.data(), id: d.id } as TelemetryDailyAggregate);
+          });
+          onAggregatesUpdate(records);
+        },
+        (err) => {
+          console.warn("[TelemetryRepository.subscribeUserAggregates] onSnapshot notice:", err);
+          if (onError) onError(err);
+        }
+      );
+    } catch (err: any) {
+      console.warn("[TelemetryRepository.subscribeUserAggregates] Setup notice:", err);
+      if (onError) onError(err);
+      return () => {};
+    }
+  }
+}

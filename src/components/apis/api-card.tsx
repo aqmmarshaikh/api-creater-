@@ -7,12 +7,13 @@ import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { maskApiKey } from "@/lib/utils/formatters";
 import { formatShortDate, getRemainingTimeText } from "@/lib/utils/time";
-import { Clock, Activity, ShieldBan } from "lucide-react";
+import { Clock, Activity, Trash2, ExternalLink } from "lucide-react";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { ApiKeyService } from "@/services/api-key.service";
 import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
 
 interface ApiCardProps {
   apiKey: ApiKeyRecord;
@@ -35,11 +36,11 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
     setRevoking(true);
     try {
       await ApiKeyService.revokeKey(apiKey.id, user.uid);
-      success(`API Key '${apiKey.name}' has been permanently revoked.`);
+      success(`API Key '${apiKey.name}' has been permanently deleted.`);
       setRevokeOpen(false);
       onUpdated();
     } catch (err: any) {
-      error(err.message || "Failed to revoke API key.");
+      error(err.message || "Failed to delete API key.");
     } finally {
       setRevoking(false);
     }
@@ -52,7 +53,13 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50">
           <div>
             <div className="flex items-center gap-2.5">
-              <h3 className="font-semibold text-foreground text-base">{apiKey.name}</h3>
+              <Link
+                href={`/dashboard/apis/${apiKey.id}`}
+                className="font-semibold text-foreground text-base hover:text-primary hover:underline transition-colors flex items-center gap-1.5"
+              >
+                <span>{apiKey.name}</span>
+                <ExternalLink className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
+              </Link>
               <StatusIndicator status={apiKey.status} />
               <Badge variant="outline" className="text-[10px] uppercase font-mono">
                 {apiKey.type}
@@ -64,17 +71,21 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            {isUsable && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setRevokeOpen(true)}
-                className="text-xs text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
-              >
-                <ShieldBan className="h-3.5 w-3.5 mr-1" />
-                Revoke Key
+            <Link href={`/dashboard/apis/${apiKey.id}`}>
+              <Button variant="default" size="sm" className="text-xs shadow-xs">
+                <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                View Details & Test
               </Button>
-            )}
+            </Link>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRevokeOpen(true)}
+              className="text-xs text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+            >
+              <Trash2 className="h-3.5 w-3.5 mr-1" />
+              Delete Key
+            </Button>
           </div>
         </div>
 
@@ -135,20 +146,20 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
         </div>
       </div>
 
-      {/* Revocation Confirmation Dialog */}
+      {/* Deletion Confirmation Dialog */}
       <Dialog open={revokeOpen} onOpenChange={setRevokeOpen}>
         <DialogHeader>
           <DialogTitle className="text-destructive flex items-center gap-2">
-            <ShieldBan className="h-5 w-5" />
-            Revoke API Key
+            <Trash2 className="h-5 w-5" />
+            Delete API Key
           </DialogTitle>
           <DialogDescription>
-            Are you sure you want to revoke <strong className="text-foreground">{apiKey.name}</strong>?
+            Are you sure you want to delete <strong className="text-foreground">{apiKey.name}</strong>?
           </DialogDescription>
         </DialogHeader>
 
         <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive-foreground">
-          Any external website or application currently using this API key will immediately receive <strong>401 Unauthorized</strong> errors. This action is irreversible and frees up 1 API slot.
+          This key will be permanently removed from your database. Any client application using this key will be blocked, and 1 API slot will be freed immediately.
         </div>
 
         <DialogFooter>
@@ -156,7 +167,7 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
             Cancel
           </Button>
           <Button variant="destructive" onClick={handleRevoke} loading={revoking}>
-            Confirm Revocation
+            Confirm Deletion
           </Button>
         </DialogFooter>
       </Dialog>

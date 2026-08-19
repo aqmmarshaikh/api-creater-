@@ -1,6 +1,7 @@
 import { db } from "@/lib/firebase/client";
 import { ApiKeyRecord, ApiSlotStats, CreateApiKeyInput, CreateApiKeyResult } from "@/types/api-key";
 import { generateSecureApiKey, hashApiKey } from "@/lib/security/crypto";
+import { SnapshotDataService } from "@/services/snapshot-data.service";
 import {
   collection,
   doc,
@@ -10,8 +11,10 @@ import {
   where,
   setDoc,
   updateDoc,
+  deleteDoc,
   serverTimestamp,
   runTransaction,
+  onSnapshot,
 } from "firebase/firestore";
 
 // Helper to remove any undefined fields before sending to Firestore
@@ -126,6 +129,125 @@ export class ApiKeyRepository {
   }
 
   /**
+   * Subscribes to real-time changes to user API keys using Firestore onSnapshot
+   */
+  static subscribeUserKeys(
+    userId: string,
+    onKeysUpdate: (keys: ApiKeyRecord[], stats: ApiSlotStats) => void,
+    onError?: (error: Error) => void
+  ): () => void {
+    if (!db) return () => {};
+
+    try {
+      const q = query(collection(db, "apiKeys"), where("userId", "==", userId));
+      const unsubscribe = onSnapshot(
+        q,
+        (snap) => {
+          const records: ApiKeyRecord[] = [];
+          const now = Date.now();
+
+          snap.forEach((d) => {
+            const item = { ...d.data(), id: d.id } as ApiKeyRecord;
+            const expiresAtMs =
+              typeof item.expiresAt === "object" && "seconds" in item.expiresAt
+                ? (item.expiresAt as { seconds: number }).seconds * 1000
+                : new Date(item.expiresAt).getTime();
+
+            if (item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
+              item.status = "expired";
+            }
+            records.push(item);
+          });
+
+          // Sort newest first
+          records.sort((a, b) => {
+            const timeA =
+              typeof a.createdAt === "object" && "seconds" in a.createdAt
+                ? (a.createdAt as { seconds: number }).seconds * 1000
+                : new Date(a.createdAt).getTime();
+            const timeB =
+              typeof b.createdAt === "object" && "seconds" in b.createdAt
+                ? (b.createdAt as { seconds: number }).seconds * 1000
+                : new Date(b.createdAt).getTime();
+            return timeB - timeA;
+          });
+
+          const active = records.filter((k) => k.status === "active");
+          const expired = records.filter((k) => k.status === "expired");
+          const revoked = records.filter((k) => k.status === "revoked");
+
+          const stats: ApiSlotStats = {
+            usedSlots: active.length,
+            totalSlots: 5,
+            availableSlots: Math.max(0, 5 - active.length),
+            activeCount: active.length,
+            expiredCount: expired.length,
+            revokedCount: revoked.length,
+          };
+
+          onKeysUpdate(records, stats);
+        },
+        (err) => {
+          console.warn("[ApiKeyRepository.subscribeUserKeys] onSnapshot warning:", err);
+          if (onError) onError(err);
+        }
+      );
+
+      return unsubscribe;
+    } catch (err: any) {
+      console.warn("[ApiKeyRepository.subscribeUserKeys] Setup error:", err);
+      if (onError) onError(err);
+      return () => {};
+    }
+  }
+
+  /**
+   * Subscribes to real-time changes to a single API key document
+   */
+  static subscribeKeyById(
+    keyId: string,
+    onKeyUpdate: (key: ApiKeyRecord | null) => void,
+    onError?: (error: Error) => void
+  ): () => void {
+    if (!db) return () => {};
+
+    try {
+      const ref = doc(db, "apiKeys", keyId);
+      const unsubscribe = onSnapshot(
+        ref,
+        (snap) => {
+          if (!snap.exists()) {
+            onKeyUpdate(null);
+            return;
+          }
+          const item = { ...snap.data(), id: snap.id } as ApiKeyRecord;
+          const now = Date.now();
+          const expiresAtMs =
+            typeof item.expiresAt === "object" && "seconds" in item.expiresAt
+              ? (item.expiresAt as { seconds: number }).seconds * 1000
+              : new Date(item.expiresAt).getTime();
+
+          if (item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
+            item.status = "expired";
+          }
+
+          onKeyUpdate(item);
+        },
+        (err) => {
+          console.warn("[ApiKeyRepository.subscribeKeyById] onSnapshot warning:", err);
+          if (onError) onError(err);
+        }
+      );
+
+      return unsubscribe;
+    } catch (err: any) {
+      console.warn("[ApiKeyRepository.subscribeKeyById] Setup error:", err);
+      if (onError) onError(err);
+      return () => {};
+    }
+  }
+
+  /**
    * Creates an API key ensuring the 5-slot constraint
    */
   static async createKey(userId: string, input: CreateApiKeyInput): Promise<CreateApiKeyResult> {
@@ -179,19 +301,23 @@ export class ApiKeyRepository {
   }
 
   /**
-   * Revokes an API key permanently
+   * Revokes and deletes an API key permanently from database
    */
   static async revokeKey(keyId: string, userId: string): Promise<boolean> {
     const key = await this.getById(keyId, userId);
     if (!key) throw new Error("API key not found or unauthorized.");
-    if (key.status === "revoked") return true;
 
     const ref = doc(db, "apiKeys", keyId);
-    await updateDoc(ref, {
-      status: "revoked",
-      revokedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await deleteDoc(ref);
+
+    if (key.snapshotId) {
+      try {
+        await SnapshotDataService.deleteSnapshot(key.snapshotId, userId);
+      } catch (e) {
+        console.warn("[ApiKeyRepository.revokeKey] Snapshot cleanup warning:", e);
+      }
+    }
+
     return true;
   }
 

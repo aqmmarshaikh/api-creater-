@@ -166,85 +166,76 @@ const ENDPOINTS: EndpointDoc[] = [
   }
 }`,
   },
+  {
+    method: "POST",
+    path: "/ai/gemini",
+    scope: "generic.read",
+    title: "Secure Gemini API Gateway Proxy",
+    description: "Routes requests securely through TechyBoy Gateway with server-enforced quota, rate limits, and real-time telemetry.",
+    body: `{
+  "model": "gemini-1.5-flash",
+  "contents": [
+    {
+      "role": "user",
+      "parts": [{ "text": "Explain quantum computing in one simple sentence." }]
+    }
+  ]
+}`,
+    response: `{
+  "success": true,
+  "data": {
+    "provider": "gemini",
+    "model": "gemini-1.5-flash",
+    "text": "Quantum computing uses quantum mechanics to process complex information exponentially faster than classical computers.",
+    "usage": {
+      "inputTokens": 12,
+      "outputTokens": 18,
+      "totalTokens": 30
+    }
+  },
+  "meta": {
+    "requestId": "req_01J8F923GEMINI",
+    "apiVersion": "v1",
+    "quota": { "limit": 100, "used": 2, "remaining": 98 },
+    "latencyMs": 840,
+    "timestamp": "2026-08-20T00:00:00.000Z"
+  }
+}`,
+  },
 ];
 
 export default function ApiReferencePage() {
   const [selectedLang, setSelectedLang] = useState<"curl" | "js" | "node" | "python">("curl");
 
-  const getCodeSnippet = (endpoint: EndpointDoc, lang: "curl" | "js" | "node" | "python") => {
-    const url = `http://localhost:3000/api/v1${endpoint.path}`;
+  const getCodeSnippet = (endpoint: EndpointDoc, lang: "curl" | "js" | "node" | "python", userKey?: string) => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    const url = `${origin}/api/v1${endpoint.path}`;
+    const cleanKey = userKey || "TB_live_YOUR_KEY";
 
     if (lang === "curl") {
       if (endpoint.method === "POST") {
-        return `curl -X POST "${url}" \\
-  -H "Authorization: Bearer TB_live_YOUR_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '${endpoint.body || "{}"}'`;
+        return `curl -X POST "${url}" \\\n  -H "X-API-Key: ${cleanKey}" \\\n  -H "Content-Type: application/json" \\\n  -d '${endpoint.body || "{}"}'`;
       }
-      return `curl -X GET "${url}" \\
-  -H "Authorization: Bearer TB_live_YOUR_KEY"`;
+      return `curl -X GET "${url}" \\\n  -H "X-API-Key: ${cleanKey}"`;
     }
 
     if (lang === "js") {
       if (endpoint.method === "POST") {
-        return `const response = await fetch("${url}", {
-  method: "POST",
-  headers: {
-    "Authorization": "Bearer TB_live_YOUR_KEY",
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify(${endpoint.body || "{}"}),
-});
-
-const data = await response.json();
-console.log(data);`;
+        return `const response = await fetch("${url}", {\n  method: "POST",\n  headers: {\n    "X-API-Key": "${cleanKey}",\n    "Content-Type": "application/json",\n  },\n  body: JSON.stringify(${endpoint.body || "{}"}),\n});\n\nconst data = await response.json();\nconsole.log(data);`;
       }
-      return `const response = await fetch("${url}", {
-  headers: {
-    "Authorization": "Bearer TB_live_YOUR_KEY",
-  },
-});
-
-const data = await response.json();
-console.log(data);`;
+      return `const response = await fetch("${url}", {\n  headers: {\n    "X-API-Key": "${cleanKey}",\n  },\n});\n\nconst data = await response.json();\nconsole.log(data);`;
     }
 
     if (lang === "node") {
-      return `import axios from "axios";
-
-const API_KEY = process.env.TECHYBOY_API_KEY;
-
-const { data } = await axios({
-  method: "${endpoint.method}",
-  url: "${url}",
-  headers: {
-    Authorization: \`Bearer \${API_KEY}\`,
-  },
-  ${endpoint.body ? `data: ${endpoint.body},` : ""}
-});
-
-console.log(data);`;
+      return `// Standard Node 18+ native fetch\nconst response = await fetch("${url}", {\n  method: "${endpoint.method}",\n  headers: {\n    "X-API-Key": process.env.TB_API_KEY || "${cleanKey}",\n    "Content-Type": "application/json",\n  },\n  ${endpoint.body ? `body: JSON.stringify(${endpoint.body}),\n` : ""}});\n\nconst data = await response.json();\nconsole.log(data);`;
     }
 
     if (lang === "python") {
-      return `import os
-import requests
-
-api_key = os.environ.get("TECHYBOY_API_KEY")
-
-headers = {
-    "Authorization": f"Bearer {api_key}",
-    "Content-Type": "application/json"
-}
-
-${
-  endpoint.method === "POST"
-    ? `payload = ${endpoint.body || "{}"}
-response = requests.post("${url}", headers=headers, json=payload)`
-    : `response = requests.get("${url}", headers=headers)`
-}
-
-print(response.json())`;
+      return `import os\nimport requests\n\napi_key = os.environ.get("TB_API_KEY", "${cleanKey}")\nheaders = {\n    "X-API-Key": api_key,\n    "Content-Type": "application/json"\n}\n\n${
+        endpoint.method === "POST"
+          ? `payload = ${endpoint.body || "{}"}\nresponse = requests.post("${url}", headers=headers, json=payload)`
+          : `response = requests.get("${url}", headers=headers)`
+      }\n\nprint(response.status_code)\nprint(response.json())`;
     }
 
     return "";
