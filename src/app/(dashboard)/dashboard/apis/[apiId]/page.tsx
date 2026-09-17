@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import Link from "next/link";
 export default function ApiDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const apiId = params?.apiId as string;
   const { user } = useAuth();
   const { success, error } = useToast();
@@ -36,13 +37,20 @@ export default function ApiDetailPage() {
   const [selectedEndpoint, setSelectedEndpoint] = useState("/api/v1/test/auth");
   const [testMethod, setTestMethod] = useState<"GET" | "POST">("GET");
   const [questionInput, setQuestionInput] = useState("What primary services does this website provide?");
-  const [userApiKey, setUserApiKey] = useState("");
+  const [userApiKey, setUserApiKey] = useState(() => searchParams.get("key") || "");
   const [snippetLang, setSnippetLang] = useState<"curl" | "js" | "node" | "python">("curl");
   const [testLoading, setTestLoading] = useState(false);
   const [testResult, setTestResult] = useState<any>(null);
   const [testStatus, setTestStatus] = useState<number | null>(null);
   const [testLatency, setTestLatency] = useState<number | null>(null);
   const [testQuotaRemaining, setTestQuotaRemaining] = useState<string | null>(null);
+
+  useEffect(() => {
+    const keyParam = searchParams.get("key");
+    if (keyParam && !userApiKey) {
+      setUserApiKey(keyParam);
+    }
+  }, [searchParams]);
 
   // Helper to generate code snippets in real-time
   const generateCodeSnippet = (
@@ -87,21 +95,32 @@ export default function ApiDetailPage() {
 
   // Real-time Firestore onSnapshot subscription for this API Key
   useEffect(() => {
-    if (!apiId || !user) return;
+    if (!apiId || !user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+
+    const safetyTimer = setTimeout(() => {
+      setLoading(false);
+    }, 2000);
 
     const unsubscribe = ApiKeyService.subscribeKeyById(
       apiId,
       (liveKey) => {
+        clearTimeout(safetyTimer);
         setKeyRecord(liveKey);
         setLoading(false);
       },
       (err) => {
+        clearTimeout(safetyTimer);
         console.warn("[ApiDetailPage] Realtime key subscription notice:", err);
+        setLoading(false);
       }
     );
 
     return () => {
+      clearTimeout(safetyTimer);
       if (typeof unsubscribe === "function") {
         unsubscribe();
       }
@@ -391,8 +410,13 @@ export default function ApiDetailPage() {
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono"
               />
               <p className="text-[11px] text-muted-foreground mt-1">
-                Enter your live key to test live authorization & quota tracking.
+                Enter your full live key (72 characters) to test live authorization & quota tracking.
               </p>
+              {userApiKey.trim() && userApiKey.trim().length < 60 && (
+                <p className="text-[11px] text-amber-500 font-medium mt-1">
+                  ⚠️ Notice: The pasted key appears incomplete ({userApiKey.trim().length} chars). Full keys are 72 characters long.
+                </p>
+              )}
             </div>
 
             <div>

@@ -34,18 +34,28 @@ export default function DashboardOverviewPage() {
 
   // Real-time Firestore onSnapshot listeners with clean unmount lifecycle
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+
+    const safetyTimer = setTimeout(() => {
+      setLoading(false);
+    }, 2000);
 
     const unsubKeys = ApiKeyService.subscribeUserKeys(
       user.uid,
       (liveKeys, liveStats) => {
+        clearTimeout(safetyTimer);
         setKeys(liveKeys);
         setStats(liveStats);
         setLoading(false);
       },
       (err) => {
+        clearTimeout(safetyTimer);
         console.warn("[DashboardOverview] Keys subscription notice:", err);
+        setLoading(false);
       }
     );
 
@@ -60,6 +70,7 @@ export default function DashboardOverviewPage() {
     );
 
     return () => {
+      clearTimeout(safetyTimer);
       if (typeof unsubKeys === "function") unsubKeys();
       if (typeof unsubSnapshots === "function") unsubSnapshots();
     };

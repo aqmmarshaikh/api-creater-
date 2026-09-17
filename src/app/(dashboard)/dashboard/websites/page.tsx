@@ -25,23 +25,46 @@ export default function WebsitesPage() {
   const [deletingSnap, setDeletingSnap] = useState<WebsiteSnapshotRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Real-time Firestore onSnapshot subscription for user snapshots
+  // Load from server API + Real-time Firestore onSnapshot subscription
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
 
+    let isMounted = true;
+
+    // 1. Immediate fetch from server endpoint backed by Firebase Admin Firestore
+    fetch(`/api/websites?userId=${encodeURIComponent(user.uid)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (isMounted && data.success && Array.isArray(data.data)) {
+          setSnapshots(data.data);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        console.warn("[WebsitesPage] Server snapshot fetch notice:", err);
+      });
+
+    // 2. Real-time Firestore subscription
     const unsubscribe = SnapshotDataService.subscribeUserSnapshots(
       user.uid,
       (liveSnapshots) => {
-        setSnapshots(liveSnapshots);
-        setLoading(false);
+        if (isMounted && liveSnapshots.length > 0) {
+          setSnapshots(liveSnapshots);
+        }
+        if (isMounted) setLoading(false);
       },
       (err) => {
         console.warn("[WebsitesPage] Realtime subscription notice:", err);
+        if (isMounted) setLoading(false);
       }
     );
 
     return () => {
+      isMounted = false;
       if (typeof unsubscribe === "function") {
         unsubscribe();
       }
@@ -56,7 +79,13 @@ export default function WebsitesPage() {
     if (!deletingSnap || !user) return;
     setDeleting(true);
     try {
-      await SnapshotDataService.deleteSnapshot(deletingSnap.id, user.uid);
+      const res = await fetch(`/api/websites?id=${encodeURIComponent(deletingSnap.id)}&userId=${encodeURIComponent(user.uid)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to delete snapshot.");
+      }
       setSnapshots((prev) => prev.filter((s) => s.id !== deletingSnap.id));
       success(`Website snapshot for '${deletingSnap.domain}' has been deleted.`);
       setDeletingSnap(null);
@@ -171,10 +200,10 @@ export default function WebsitesPage() {
               <CardFooter className="pt-2 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
                 <span>Created {formatRelativeTime(snap.createdAt)}</span>
                 <div className="flex items-center gap-2">
-                  <Link href="/dashboard/apis">
+                  <Link href={snap.apiId ? `/dashboard/apis/${snap.apiId}` : "/dashboard/apis"}>
                     <Button variant="outline" size="sm" className="h-7 text-xs">
                       <Key className="h-3 w-3 mr-1" />
-                      View APIs
+                      {snap.apiId ? "Test API" : "View APIs"}
                     </Button>
                   </Link>
                   <Button

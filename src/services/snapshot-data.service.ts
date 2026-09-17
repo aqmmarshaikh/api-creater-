@@ -46,6 +46,17 @@ export class SnapshotDataService {
     memoryPages.set(snapshot.id, pages);
 
     try {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        await adminDb.collection("website_snapshots").doc(snapshot.id).set(sanitizePayload(snapshot));
+        for (const p of pages) {
+          const docId = `${snapshot.id}_${p.pageId}`;
+          await adminDb.collection("page_snapshots").doc(docId).set(sanitizePayload(p));
+        }
+        return;
+      }
+
       if (db) {
         await setDoc(doc(db, "website_snapshots", snapshot.id), sanitizePayload(snapshot));
         for (const p of pages) {
@@ -59,19 +70,49 @@ export class SnapshotDataService {
   }
 
   /**
+   * Updates an existing snapshot record in Firestore
+   */
+  static async updateSnapshot(snapshotId: string, updates: Partial<WebsiteSnapshotRecord>): Promise<void> {
+    if (memorySnapshots.has(snapshotId)) {
+      const existing = memorySnapshots.get(snapshotId)!;
+      memorySnapshots.set(snapshotId, { ...existing, ...updates });
+    }
+
+    try {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        await adminDb.collection("website_snapshots").doc(snapshotId).set(sanitizePayload(updates), { merge: true });
+        return;
+      }
+
+      if (db) {
+        await setDoc(doc(db, "website_snapshots", snapshotId), sanitizePayload(updates), { merge: true });
+      }
+    } catch (e) {
+      console.warn("[SnapshotDataService] Firestore updateSnapshot failed:", e);
+    }
+  }
+
+  /**
    * List all website snapshots for a user.
    */
   static async listUserSnapshots(userId: string): Promise<WebsiteSnapshotRecord[]> {
     const list: WebsiteSnapshotRecord[] = [];
 
-    // Check memory store
-    for (const snap of Array.from(memorySnapshots.values())) {
-      if (snap.userId === userId && !list.some((s) => s.id === snap.id)) {
-        list.push(snap);
-      }
-    }
-
     try {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        const snaps = await adminDb.collection("website_snapshots").where("userId", "==", userId).limit(50).get();
+        for (const d of snaps.docs) {
+          const data = d.data() as WebsiteSnapshotRecord;
+          list.push(data);
+          memorySnapshots.set(data.id, data);
+        }
+        return list.sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
+      }
+
       if (db) {
         const q = query(
           collection(db, "website_snapshots"),
@@ -163,12 +204,17 @@ export class SnapshotDataService {
   static async getSnapshot(snapshotId: string): Promise<WebsiteSnapshotRecord | null> {
     if (!snapshotId) return null;
 
-    if (memorySnapshots.has(snapshotId)) {
-      return memorySnapshots.get(snapshotId)!;
-    }
-
     try {
-      if (db) {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        const snap = await adminDb.collection("website_snapshots").doc(snapshotId).get();
+        if (snap.exists) {
+          const data = snap.data() as WebsiteSnapshotRecord;
+          memorySnapshots.set(snapshotId, data);
+          return data;
+        }
+      } else if (db) {
         const snapRef = doc(db, "website_snapshots", snapshotId);
         const snap = await getDoc(snapRef);
         if (snap.exists()) {
@@ -181,6 +227,10 @@ export class SnapshotDataService {
       console.warn("[SnapshotDataService] Firestore getSnapshot failed:", e);
     }
 
+    if (memorySnapshots.has(snapshotId)) {
+      return memorySnapshots.get(snapshotId)!;
+    }
+
     return null;
   }
 
@@ -190,12 +240,20 @@ export class SnapshotDataService {
   static async getPages(snapshotId: string, limitCount = 50): Promise<PageSnapshotRecord[]> {
     if (!snapshotId) return [];
 
-    if (memoryPages.has(snapshotId)) {
-      return memoryPages.get(snapshotId)!.slice(0, limitCount);
-    }
-
     try {
-      if (db) {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        const snaps = await adminDb.collection("page_snapshots")
+          .where("snapshotId", "==", snapshotId)
+          .limit(Math.min(limitCount, 100))
+          .get();
+        const pages = snaps.docs.map((d) => d.data() as PageSnapshotRecord);
+        if (pages.length > 0) {
+          memoryPages.set(snapshotId, pages);
+          return pages;
+        }
+      } else if (db) {
         const q = query(
           collection(db, "page_snapshots"),
           where("snapshotId", "==", snapshotId),
@@ -210,6 +268,10 @@ export class SnapshotDataService {
       }
     } catch (e) {
       console.warn("[SnapshotDataService] Firestore getPages failed:", e);
+    }
+
+    if (memoryPages.has(snapshotId)) {
+      return memoryPages.get(snapshotId)!.slice(0, limitCount);
     }
 
     return [];
@@ -239,6 +301,17 @@ export class SnapshotDataService {
     memoryPages.delete(snapshotId);
 
     try {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        await adminDb.collection("website_snapshots").doc(snapshotId).delete();
+        const pagesSnap = await adminDb.collection("page_snapshots").where("snapshotId", "==", snapshotId).get();
+        const batch = adminDb.batch();
+        pagesSnap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+        return;
+      }
+
       if (db) {
         // 1. Delete main snapshot doc
         const snapRef = doc(db, "website_snapshots", snapshotId);

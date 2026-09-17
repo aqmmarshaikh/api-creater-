@@ -24,9 +24,14 @@ export default function LogsPage() {
     const uid = user?.uid || "dev_user_local";
     setLoading(true);
 
+    const safetyTimer = setTimeout(() => {
+      setLoading(false);
+    }, 2000);
+
     const unsubscribe = RequestLogService.subscribeUserLogs(
       uid,
       (liveLogs) => {
+        clearTimeout(safetyTimer);
         if (liveLogs.length > 0) {
           setLatestRequestId(liveLogs[0].requestId);
         }
@@ -35,7 +40,9 @@ export default function LogsPage() {
         setLiveStatus("connected");
       },
       (err) => {
+        clearTimeout(safetyTimer);
         console.warn("[LogsPage] Live connection notice:", err);
+        setLoading(false);
         setLiveStatus("reconnecting");
       },
       100
@@ -43,6 +50,7 @@ export default function LogsPage() {
 
     // Guaranteed cleanup on unmount or user change
     return () => {
+      clearTimeout(safetyTimer);
       if (typeof unsubscribe === "function") {
         unsubscribe();
       }

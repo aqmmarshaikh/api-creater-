@@ -8,7 +8,14 @@ export class UserRepository {
    */
   static async getById(uid: string): Promise<UserProfile | null> {
     try {
-      if (db) {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        const snap = await adminDb.collection("users").doc(uid).get();
+        if (snap.exists) {
+          return snap.data() as UserProfile;
+        }
+      } else if (db) {
         const userDocRef = doc(db, "users", uid);
         const snap = await getDoc(userDocRef);
         if (snap.exists()) {

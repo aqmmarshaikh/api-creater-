@@ -4,7 +4,7 @@ export function toDate(input: string | number | Date | null | undefined): Date |
   if (!input) return null;
   if (input instanceof Date) return input;
   // Handle Firestore Timestamp { seconds, nanoseconds }
-  if (typeof input === "object" && "seconds" in input) {
+  if (typeof input === "object" && input !== null && "seconds" in input) {
     return new Date((input as { seconds: number }).seconds * 1000);
   }
   const parsed = new Date(input);

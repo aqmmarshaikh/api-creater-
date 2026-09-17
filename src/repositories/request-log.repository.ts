@@ -42,7 +42,14 @@ export class RequestLogRepository {
       }
 
       // 2. Persist to Firestore asynchronously
-      if (db) {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        await adminDb.collection("request_logs").doc(entry.requestId).set(sanitizeLogData({
+          ...entry,
+          timestamp: typeof entry.timestamp === "number" ? entry.timestamp : Date.now(),
+        }));
+      } else if (db) {
         const logRef = doc(db, "request_logs", entry.requestId);
         await setDoc(logRef, sanitizeLogData({
           ...entry,
@@ -73,7 +80,21 @@ export class RequestLogRepository {
 
     // 2. Query Firestore collection
     try {
-      if (db) {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore } = await import("@/lib/firebase/admin");
+        const adminDb = getAdminFirestore();
+        const snap = await adminDb.collection("request_logs")
+          .where("userId", "==", userId)
+          .limit(maxLimit)
+          .get();
+        snap.forEach((d) => {
+          const data = d.data() as RequestLogRecord;
+          if (!list.some((l) => l.requestId === data.requestId)) {
+            list.push(data);
+            memoryLogs.push(data);
+          }
+        });
+      } else if (db) {
         const q = query(
           collection(db, "request_logs"),
           where("userId", "==", userId),

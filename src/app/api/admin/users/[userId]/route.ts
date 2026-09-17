@@ -1,0 +1,89 @@
+import { NextRequest, NextResponse } from "next/server";
+import { AdminAuthService } from "@/services/admin-auth.service";
+import { AdminDataService } from "@/services/admin-data.service";
+import { AdminAuditRepository } from "@/repositories/admin-audit.repository";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: { userId: string } }
+) {
+  const auth = await AdminAuthService.verifyAdminRequest(req);
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { success: false, error: { message: auth.error } },
+      { status: auth.status || 403 }
+    );
+  }
+
+  const userId = params.userId;
+  if (!userId) {
+    return NextResponse.json(
+      { success: false, error: { message: "User ID required." } },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const detail = await AdminDataService.getUserDetail(userId);
+    if (!detail) {
+      return NextResponse.json(
+        { success: false, error: { message: "User not found." } },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: detail,
+    });
+  } catch (err: any) {
+    console.error(`[GET /api/admin/users/${userId}] Error:`, err);
+    return NextResponse.json(
+      { success: false, error: { message: err.message || "Failed to load user details." } },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: { userId: string } }
+) {
+  const auth = await AdminAuthService.verifyAdminRequest(req);
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { success: false, error: { message: auth.error } },
+      { status: auth.status || 403 }
+    );
+  }
+
+  const userId = params.userId;
+  try {
+    const body = await req.json();
+    const { status, role } = body;
+
+    await AdminDataService.updateUserStatus(userId, { status, role });
+
+    await AdminAuditRepository.logAction({
+      adminUid: auth.uid || "admin",
+      adminEmail: auth.email || "admin@techyboy.dev",
+      action: "UPDATE_USER_STATUS",
+      target: userId,
+      metadata: { status, role },
+      timestamp: Date.now(),
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "User status updated successfully.",
+    });
+  } catch (err: any) {
+    console.error(`[PATCH /api/admin/users/${userId}] Error:`, err);
+    return NextResponse.json(
+      { success: false, error: { message: err.message || "Failed to update user." } },
+      { status: 500 }
+    );
+  }
+}

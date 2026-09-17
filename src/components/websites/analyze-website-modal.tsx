@@ -182,41 +182,66 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
             </p>
           </div>
 
-          {createdResult.rawSecret && (
-            <div className="space-y-2">
+          {createdResult.rawSecret ? (
+            <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-foreground flex items-center gap-1.5">
-                  <Key className="h-3.5 w-3.5 text-primary" />
-                  Your Temporary API Key
+                  <Key className="h-4 w-4 text-primary" />
+                  Your Website Intelligence API Key
                 </span>
-                <Badge variant="outline" className="text-[10px] font-mono">100 req / 3 days</Badge>
+                <Badge variant="outline" className="text-[10px] font-mono border-primary/40 text-primary">
+                  100 req / 3 days
+                </Badge>
               </div>
 
               <div className="flex items-center gap-2">
                 <Input
                   value={createdResult.rawSecret}
                   readOnly
-                  className="font-mono text-xs bg-secondary/40 border-primary/40"
+                  className="font-mono text-xs bg-background/80 border-primary/50 text-foreground selection:bg-primary/20"
                 />
-                <Button size="sm" onClick={copySecret} variant={copied ? "default" : "outline"}>
-                  {copied ? <CheckCircle2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                <Button size="sm" onClick={copySecret} variant={copied ? "default" : "outline"} className="shrink-0">
+                  {copied ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 mr-1 text-emerald-400" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 mr-1" />
+                      Copy Key
+                    </>
+                  )}
                 </Button>
               </div>
-              <p className="text-[11px] text-amber-400">
-                Copy this key now. It will not be shown in plaintext again.
+              <p className="text-[11px] text-amber-400 font-medium">
+                ⚠️ Save this key now! This raw secret key will not be shown again in plain text.
               </p>
             </div>
-          )}
+          ) : createdResult.warning ? (
+            <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-400 space-y-1">
+              <div className="font-semibold flex items-center gap-1.5">
+                <span>⚠️ API Key Notice</span>
+              </div>
+              <p>{createdResult.warning}</p>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                You have reached your 5 active API key slots limit. Delete or revoke an old key in the API Keys section to create a new one.
+              </p>
+            </div>
+          ) : null}
 
           <div className="rounded-lg border border-border/80 p-3 bg-card/40 space-y-1 text-xs">
-            <div className="text-muted-foreground">Primary Color: <span className="font-mono text-foreground">{createdResult.snapshot.designTokens?.colors?.primary}</span></div>
-            <div className="text-muted-foreground">Primary Font: <span className="text-foreground">{createdResult.snapshot.designTokens?.typography?.primaryFont}</span></div>
+            <div className="text-muted-foreground">Primary Color: <span className="font-mono text-foreground">{createdResult.snapshot.designTokens?.colors?.primary || "#0f172a"}</span></div>
+            <div className="text-muted-foreground">Primary Font: <span className="text-foreground">{createdResult.snapshot.designTokens?.typography?.primaryFont || "Inter, sans-serif"}</span></div>
             <div className="text-muted-foreground">Detected Tech: <span className="text-foreground">{createdResult.snapshot.technologies?.map((t: any) => t.name).join(", ") || "Modern Web"}</span></div>
           </div>
 
           <DialogFooter className="gap-2">
             {createdResult.apiKey?.id && (
-              <Link href={`/dashboard/apis/${createdResult.apiKey.id}`} className="w-full sm:w-auto">
+              <Link
+                href={`/dashboard/apis/${createdResult.apiKey.id}${createdResult.rawSecret ? `?key=${encodeURIComponent(createdResult.rawSecret)}` : ""}`}
+                className="w-full sm:w-auto"
+              >
                 <Button className="w-full">
                   <Play className="h-3.5 w-3.5 mr-1.5" />
                   Test in Playground

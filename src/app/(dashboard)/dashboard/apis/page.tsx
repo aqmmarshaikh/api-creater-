@@ -29,22 +29,33 @@ export default function ApiKeysManagementPage() {
 
   // Real-time Firestore subscription with proper lifecycle cleanup
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+
+    const safetyTimer = setTimeout(() => {
+      setLoading(false);
+    }, 2000);
 
     const unsubscribe = ApiKeyService.subscribeUserKeys(
       user.uid,
       (liveKeys, liveStats) => {
+        clearTimeout(safetyTimer);
         setKeys(liveKeys);
         setStats(liveStats);
         setLoading(false);
       },
       (err) => {
+        clearTimeout(safetyTimer);
         console.warn("[ApiKeysPage] Realtime subscription notice:", err);
+        setLoading(false);
       }
     );
 
     return () => {
+      clearTimeout(safetyTimer);
       if (typeof unsubscribe === "function") {
         unsubscribe();
       }

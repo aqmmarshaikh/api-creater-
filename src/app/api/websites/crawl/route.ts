@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CrawlerService } from "@/services/crawler.service";
 import { ApiKeyService } from "@/services/api-key.service";
+import { SnapshotDataService } from "@/services/snapshot-data.service";
 import { ApiPermission } from "@/types/permissions";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export async function POST(request: NextRequest) {
     let generatedKeyResult = null;
     if (generateApiKey) {
       const defaultScopes: ApiPermission[] = [
+        "generic.read",
         "website.read",
         "pages.read",
         "content.read",
@@ -35,6 +37,7 @@ export async function POST(request: NextRequest) {
         "components.read",
         "knowledge.read",
         "qna.use",
+        "website.ai.ask",
       ];
 
       try {
@@ -46,7 +49,15 @@ export async function POST(request: NextRequest) {
           websiteId: crawlResult.snapshot.websiteId,
           snapshotId: crawlResult.snapshot.id,
         });
+
+        if (generatedKeyResult?.apiKey?.id) {
+          crawlResult.snapshot.apiId = generatedKeyResult.apiKey.id;
+          await SnapshotDataService.updateSnapshot(crawlResult.snapshot.id, {
+            apiId: generatedKeyResult.apiKey.id,
+          });
+        }
       } catch (keyErr: any) {
+        console.warn("[POST /api/websites/crawl] ApiKey creation warning:", keyErr);
         // Return the crawl snapshot with key creation warning if slots are full
         return NextResponse.json({
           success: true,
