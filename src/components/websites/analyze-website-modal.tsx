@@ -224,9 +224,11 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
                 <span>⚠️ API Key Notice</span>
               </div>
               <p>{createdResult.warning}</p>
-              <p className="text-[11px] text-muted-foreground mt-1">
-                You have reached your 5 active API key slots limit. Delete or revoke an old key in the API Keys section to create a new one.
-              </p>
+              {(createdResult.warning.toLowerCase().includes("slot") || createdResult.warning.toLowerCase().includes("limit")) && (
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  You have reached your 5 active API key slots limit. Delete or revoke an old key in the API Keys section to create a new one.
+                </p>
+              )}
             </div>
           ) : null}
 

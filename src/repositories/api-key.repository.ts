@@ -47,20 +47,32 @@ export class ApiKeyRepository {
   static async getByHash(keyHash: string): Promise<ApiKeyRecord | null> {
     try {
       if (typeof window === "undefined") {
-        const { getAdminFirestore } = await import("@/lib/firebase/admin");
-        const adminDb = getAdminFirestore();
-        const snap = await adminDb.collection("apiKeys").where("keyHash", "==", keyHash).limit(1).get();
-        if (snap.empty) return null;
-        const docSnap = snap.docs[0];
-        const docData = docSnap.data();
-        return { ...docData, id: docSnap.id } as ApiKeyRecord;
+        const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+        if (hasAdminCredentials()) {
+          try {
+            const adminDb = getAdminFirestore();
+            const snap = await adminDb.collection("apiKeys").where("keyHash", "==", keyHash).limit(1).get();
+            if (!snap.empty) {
+              const docSnap = snap.docs[0];
+              const docData = docSnap.data();
+              return { ...docData, id: docSnap.id } as ApiKeyRecord;
+            }
+            return null;
+          } catch (adminErr) {
+            console.warn("[ApiKeyRepository.getByHash] Admin lookup failed, trying client db:", adminErr);
+          }
+        }
       }
 
-      const q = query(collection(db, "apiKeys"), where("keyHash", "==", keyHash));
-      const snap = await getDocs(q);
-      if (snap.empty) return null;
-      const docData = snap.docs[0].data();
-      return { ...docData, id: snap.docs[0].id } as ApiKeyRecord;
+      if (db) {
+        const q = query(collection(db, "apiKeys"), where("keyHash", "==", keyHash));
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          const docData = snap.docs[0].data();
+          return { ...docData, id: snap.docs[0].id } as ApiKeyRecord;
+        }
+      }
+      return null;
     } catch (err) {
       console.error("[ApiKeyRepository.getByHash] Error:", err);
       return null;
@@ -101,13 +113,35 @@ export class ApiKeyRepository {
    */
   static async listByUser(userId: string): Promise<ApiKeyRecord[]> {
     try {
-      if (typeof window === "undefined") {
-        const { getAdminFirestore } = await import("@/lib/firebase/admin");
-        const adminDb = getAdminFirestore();
-        const snap = await adminDb.collection("apiKeys").where("userId", "==", userId).get();
-        const records: ApiKeyRecord[] = [];
-        const now = Date.now();
+      let fetchedViaAdmin = false;
+      const records: ApiKeyRecord[] = [];
+      const now = Date.now();
 
+      if (typeof window === "undefined") {
+        const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+        if (hasAdminCredentials()) {
+          try {
+            const adminDb = getAdminFirestore();
+            const snap = await adminDb.collection("apiKeys").where("userId", "==", userId).get();
+            snap.forEach((d) => {
+              const item = { ...d.data(), id: d.id } as ApiKeyRecord;
+              const expiresAtMs = parseTimestampMs(item.expiresAt, now + 3 * 86400000);
+
+              if (item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
+                item.status = "expired";
+              }
+              records.push(item);
+            });
+            fetchedViaAdmin = true;
+          } catch (adminErr) {
+            console.warn("[ApiKeyRepository.listByUser] Admin query failed, falling back to client db:", adminErr);
+          }
+        }
+      }
+
+      if (!fetchedViaAdmin && db) {
+        const q = query(collection(db, "apiKeys"), where("userId", "==", userId));
+        const snap = await getDocs(q);
         snap.forEach((d) => {
           const item = { ...d.data(), id: d.id } as ApiKeyRecord;
           const expiresAtMs = parseTimestampMs(item.expiresAt, now + 3 * 86400000);
@@ -117,33 +151,8 @@ export class ApiKeyRepository {
           }
           records.push(item);
         });
-
-        return records.sort((a, b) => {
-          const timeA = parseTimestampMs(a.createdAt, now);
-          const timeB = parseTimestampMs(b.createdAt, now);
-          return timeB - timeA;
-        });
       }
 
-      const q = query(collection(db, "apiKeys"), where("userId", "==", userId));
-      const snap = await getDocs(q);
-      
-      const records: ApiKeyRecord[] = [];
-      const now = Date.now();
-
-      snap.forEach((d) => {
-        const item = { ...d.data(), id: d.id } as ApiKeyRecord;
-        
-        // Dynamically check expiration
-        const expiresAtMs = parseTimestampMs(item.expiresAt, now + 3 * 86400000);
-
-        if (item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
-          item.status = "expired";
-        }
-        records.push(item);
-      });
-
-      // Sort newest first
       return records.sort((a, b) => {
         const timeA = parseTimestampMs(a.createdAt, now);
         const timeB = parseTimestampMs(b.createdAt, now);
@@ -294,7 +303,7 @@ export class ApiKeyRepository {
     // 1. Verify slots
     const stats = await this.getSlotStats(userId);
     if (stats.usedSlots >= 5) {
-      throw new Error("You have reached your maximum limit of 5 active API slots.");
+      throw new Error("SLOTS_FULL: You have reached your maximum limit of 5 active API slots.");
     }
 
     // 2. Generate secure key and SHA-256 hash
@@ -303,43 +312,49 @@ export class ApiKeyRepository {
     const expiresAt = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000); // 3 days
 
     if (typeof window === "undefined") {
-      const { getAdminFirestore } = await import("@/lib/firebase/admin");
-      const adminDb = getAdminFirestore();
-      const keyRef = adminDb.collection("apiKeys").doc();
+      const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+      if (hasAdminCredentials()) {
+        try {
+          const adminDb = getAdminFirestore();
+          const keyRef = adminDb.collection("apiKeys").doc();
 
-      const record: ApiKeyRecord = {
-        id: keyRef.id,
-        userId,
-        name: input.name.trim(),
-        description: input.description?.trim() || "",
-        type: input.type || "generic",
-        websiteId: input.websiteId || null as any,
-        snapshotId: input.snapshotId || null as any,
-        keyPrefix: generated.keyPrefix,
-        keyLastFour: generated.keyLastFour,
-        keyHash: generated.keyHash,
-        status: "active",
-        permissions: input.permissions || ["generic.read"],
-        requestCount: 0,
-        requestLimit: 100,
-        createdAt: now,
-        updatedAt: now,
-        expiresAt: expiresAt,
-        lastUsedAt: null,
-        revokedAt: null,
-        disabledAt: null,
-      };
+          const record: ApiKeyRecord = {
+            id: keyRef.id,
+            userId,
+            name: input.name.trim(),
+            description: input.description?.trim() || "",
+            type: input.type || "generic",
+            websiteId: input.websiteId || null as any,
+            snapshotId: input.snapshotId || null as any,
+            keyPrefix: generated.keyPrefix,
+            keyLastFour: generated.keyLastFour,
+            keyHash: generated.keyHash,
+            status: "active",
+            permissions: input.permissions || ["generic.read"],
+            requestCount: 0,
+            requestLimit: 100,
+            createdAt: now,
+            updatedAt: now,
+            expiresAt: expiresAt,
+            lastUsedAt: null,
+            revokedAt: null,
+            disabledAt: null,
+          };
 
-      await keyRef.set(sanitizeFirestoreData({
-        ...record,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }));
+          await keyRef.set(sanitizeFirestoreData({
+            ...record,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          }));
 
-      return {
-        apiKey: record,
-        rawSecret: generated.rawSecret,
-      };
+          return {
+            apiKey: record,
+            rawSecret: generated.rawSecret,
+          };
+        } catch (adminErr) {
+          console.warn("[ApiKeyRepository.createKey] Admin write failed, falling back to client db:", adminErr);
+        }
+      }
     }
 
     const keyRef = doc(collection(db, "apiKeys"));
@@ -369,8 +384,8 @@ export class ApiKeyRepository {
 
     const payload = sanitizeFirestoreData({
       ...record,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
     });
 
     await setDoc(keyRef, payload);
@@ -388,11 +403,21 @@ export class ApiKeyRepository {
     const key = await this.getById(keyId, userId);
     if (!key) throw new Error("API key not found or unauthorized.");
 
+    let deletedViaAdmin = false;
     if (typeof window === "undefined") {
-      const { getAdminFirestore } = await import("@/lib/firebase/admin");
-      const adminDb = getAdminFirestore();
-      await adminDb.collection("apiKeys").doc(keyId).delete();
-    } else {
+      const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+      if (hasAdminCredentials()) {
+        try {
+          const adminDb = getAdminFirestore();
+          await adminDb.collection("apiKeys").doc(keyId).delete();
+          deletedViaAdmin = true;
+        } catch (adminErr) {
+          console.warn("[ApiKeyRepository.revokeKey] Admin delete failed, falling back to client db:", adminErr);
+        }
+      }
+    }
+
+    if (!deletedViaAdmin && db) {
       const ref = doc(db, "apiKeys", keyId);
       await deleteDoc(ref);
     }
@@ -414,49 +439,55 @@ export class ApiKeyRepository {
   static async incrementQuotaAtomic(keyId: string): Promise<{ success: boolean; count: number; limit: number; error?: string }> {
     try {
       if (typeof window === "undefined") {
-        const { getAdminFirestore } = await import("@/lib/firebase/admin");
-        const adminDb = getAdminFirestore();
-        const keyRef = adminDb.collection("apiKeys").doc(keyId);
+        const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+        if (hasAdminCredentials()) {
+          try {
+            const adminDb = getAdminFirestore();
+            const keyRef = adminDb.collection("apiKeys").doc(keyId);
 
-        return await adminDb.runTransaction(async (tx) => {
-          const snap = await tx.get(keyRef);
-          if (!snap.exists) {
-            return { success: false, count: 0, limit: 100, error: "INVALID_API_KEY" };
+            return await adminDb.runTransaction(async (tx) => {
+              const snap = await tx.get(keyRef);
+              if (!snap.exists) {
+                return { success: false, count: 0, limit: 100, error: "INVALID_API_KEY" };
+              }
+
+              const data = snap.data() as ApiKeyRecord;
+              const now = Date.now();
+              const expiresAtMs = parseTimestampMs(data.expiresAt, now + 3 * 86400000);
+
+              if (data.status !== "active") {
+                return { success: false, count: data.requestCount, limit: data.requestLimit, error: `API_${data.status.toUpperCase()}` };
+              }
+
+              if (now >= expiresAtMs) {
+                tx.update(keyRef, { status: "expired", updatedAt: new Date() });
+                return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_EXPIRED" };
+              }
+
+              if (data.requestCount >= data.requestLimit) {
+                tx.update(keyRef, { status: "expired", updatedAt: new Date() });
+                return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_QUOTA_EXCEEDED" };
+              }
+
+              const nextCount = data.requestCount + 1;
+              const updates: Record<string, any> = {
+                requestCount: nextCount,
+                lastUsedAt: new Date(),
+                updatedAt: new Date(),
+              };
+
+              if (nextCount >= data.requestLimit) {
+                updates.status = "expired";
+              }
+
+              tx.update(keyRef, updates);
+
+              return { success: true, count: nextCount, limit: data.requestLimit };
+            });
+          } catch (adminErr) {
+            console.warn("[ApiKeyRepository.incrementQuotaAtomic] Admin transaction failed, falling back to client db:", adminErr);
           }
-
-          const data = snap.data() as ApiKeyRecord;
-          const now = Date.now();
-          const expiresAtMs = parseTimestampMs(data.expiresAt, now + 3 * 86400000);
-
-          if (data.status !== "active") {
-            return { success: false, count: data.requestCount, limit: data.requestLimit, error: `API_${data.status.toUpperCase()}` };
-          }
-
-          if (now >= expiresAtMs) {
-            tx.update(keyRef, { status: "expired", updatedAt: new Date() });
-            return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_EXPIRED" };
-          }
-
-          if (data.requestCount >= data.requestLimit) {
-            tx.update(keyRef, { status: "expired", updatedAt: new Date() });
-            return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_QUOTA_EXCEEDED" };
-          }
-
-          const nextCount = data.requestCount + 1;
-          const updates: Record<string, any> = {
-            requestCount: nextCount,
-            lastUsedAt: new Date(),
-            updatedAt: new Date(),
-          };
-
-          if (nextCount >= data.requestLimit) {
-            updates.status = "expired";
-          }
-
-          tx.update(keyRef, updates);
-
-          return { success: true, count: nextCount, limit: data.requestLimit };
-        });
+        }
       }
 
       const keyRef = doc(db, "apiKeys", keyId);

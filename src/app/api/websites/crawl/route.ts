@@ -58,7 +58,12 @@ export async function POST(request: NextRequest) {
         }
       } catch (keyErr: any) {
         console.warn("[POST /api/websites/crawl] ApiKey creation warning:", keyErr);
-        // Return the crawl snapshot with key creation warning if slots are full
+        const errMsg = keyErr?.message || "";
+        const isSlotLimit = errMsg.includes("SLOTS_FULL") || errMsg.includes("limit of 5");
+        const warning = isSlotLimit
+          ? "You have reached your maximum limit of 5 active API slots. Revoke or delete an old key in the API Keys section to create a new one."
+          : (errMsg || "Could not generate temporary API key.");
+
         return NextResponse.json({
           success: true,
           data: {
@@ -66,7 +71,7 @@ export async function POST(request: NextRequest) {
             pageCount: crawlResult.pages.length,
             apiKey: null,
             rawSecret: null,
-            warning: keyErr.message || "Could not generate API key (5 active slots limit reached).",
+            warning,
           },
         });
       }

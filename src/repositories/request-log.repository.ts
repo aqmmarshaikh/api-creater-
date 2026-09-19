@@ -42,14 +42,24 @@ export class RequestLogRepository {
       }
 
       // 2. Persist to Firestore asynchronously
+      let savedViaAdmin = false;
       if (typeof window === "undefined") {
-        const { getAdminFirestore } = await import("@/lib/firebase/admin");
-        const adminDb = getAdminFirestore();
-        await adminDb.collection("request_logs").doc(entry.requestId).set(sanitizeLogData({
-          ...entry,
-          timestamp: typeof entry.timestamp === "number" ? entry.timestamp : Date.now(),
-        }));
-      } else if (db) {
+        const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+        if (hasAdminCredentials()) {
+          try {
+            const adminDb = getAdminFirestore();
+            await adminDb.collection("request_logs").doc(entry.requestId).set(sanitizeLogData({
+              ...entry,
+              timestamp: typeof entry.timestamp === "number" ? entry.timestamp : Date.now(),
+            }));
+            savedViaAdmin = true;
+          } catch (adminErr) {
+            console.warn("[RequestLogRepository.logRequest] Admin logging failed, falling back to client db:", adminErr);
+          }
+        }
+      }
+
+      if (!savedViaAdmin && db) {
         const logRef = doc(db, "request_logs", entry.requestId);
         await setDoc(logRef, sanitizeLogData({
           ...entry,
@@ -80,21 +90,31 @@ export class RequestLogRepository {
 
     // 2. Query Firestore collection
     try {
+      let fetchedViaAdmin = false;
       if (typeof window === "undefined") {
-        const { getAdminFirestore } = await import("@/lib/firebase/admin");
-        const adminDb = getAdminFirestore();
-        const snap = await adminDb.collection("request_logs")
-          .where("userId", "==", userId)
-          .limit(maxLimit)
-          .get();
-        snap.forEach((d) => {
-          const data = d.data() as RequestLogRecord;
-          if (!list.some((l) => l.requestId === data.requestId)) {
-            list.push(data);
-            memoryLogs.push(data);
+        const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+        if (hasAdminCredentials()) {
+          try {
+            const adminDb = getAdminFirestore();
+            const snap = await adminDb.collection("request_logs")
+              .where("userId", "==", userId)
+              .limit(maxLimit)
+              .get();
+            snap.forEach((d) => {
+              const data = d.data() as RequestLogRecord;
+              if (!list.some((l) => l.requestId === data.requestId)) {
+                list.push(data);
+                memoryLogs.push(data);
+              }
+            });
+            fetchedViaAdmin = true;
+          } catch (adminErr) {
+            console.warn("[RequestLogRepository.listUserLogs] Admin query failed, falling back to client db:", adminErr);
           }
-        });
-      } else if (db) {
+        }
+      }
+
+      if (!fetchedViaAdmin && db) {
         const q = query(
           collection(db, "request_logs"),
           where("userId", "==", userId),

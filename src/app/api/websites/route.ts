@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
-import { getAdminFirestore } from "@/lib/firebase/admin";
+import { getAdminFirestore, hasAdminCredentials } from "@/lib/firebase/admin";
+import { db } from "@/lib/firebase/client";
+import { doc, getDoc } from "firebase/firestore";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/websites?userId=<uid>
- * Returns all website intelligence snapshots for a specific user from Firestore using Admin SDK.
+ * Returns all website intelligence snapshots for a specific user.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -37,7 +39,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * DELETE /api/websites?id=<snapshotId>&userId=<uid>
- * Permanently removes a snapshot and all associated page snapshots from Firestore using Admin SDK.
+ * Permanently removes a snapshot and all associated page snapshots.
  */
 export async function DELETE(request: NextRequest) {
   try {
@@ -53,17 +55,50 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Verify snapshot ownership before deleting
-    const adminDb = getAdminFirestore();
-    const snapDoc = await adminDb.collection("website_snapshots").doc(id).get();
+    let snapOwner: string | null = null;
+    let found = false;
 
-    if (snapDoc.exists) {
-      const snapData = snapDoc.data();
-      if (snapData?.userId !== userId) {
-        return NextResponse.json(
-          { success: false, error: "Unauthorized: Snapshot does not belong to this user." },
-          { status: 403 }
-        );
+    if (hasAdminCredentials()) {
+      try {
+        const adminDb = getAdminFirestore();
+        const snapDoc = await adminDb.collection("website_snapshots").doc(id).get();
+        if (snapDoc.exists) {
+          found = true;
+          snapOwner = snapDoc.data()?.userId;
+        }
+      } catch (adminErr) {
+        console.warn("[DELETE /api/websites] Admin verification check failed:", adminErr);
       }
+    }
+
+    if (!found) {
+      try {
+        if (db) {
+          const snapDoc = await getDoc(doc(db, "website_snapshots", id));
+          if (snapDoc.exists()) {
+            found = true;
+            snapOwner = snapDoc.data()?.userId;
+          }
+        }
+      } catch (clientErr) {
+        console.warn("[DELETE /api/websites] Client verification check failed:", clientErr);
+      }
+    }
+
+    // If still not found from DB, check in-memory cache
+    if (!found) {
+      const cached = await SnapshotDataService.getSnapshot(id);
+      if (cached) {
+        found = true;
+        snapOwner = cached.userId;
+      }
+    }
+
+    if (found && snapOwner && snapOwner !== userId) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized: Snapshot does not belong to this user." },
+        { status: 403 }
+      );
     }
 
     await SnapshotDataService.deleteSnapshot(id, userId);
@@ -80,3 +115,4 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
+

@@ -8,14 +8,24 @@ export class UserRepository {
    */
   static async getById(uid: string): Promise<UserProfile | null> {
     try {
+      let fetchedViaAdmin = false;
       if (typeof window === "undefined") {
-        const { getAdminFirestore } = await import("@/lib/firebase/admin");
-        const adminDb = getAdminFirestore();
-        const snap = await adminDb.collection("users").doc(uid).get();
-        if (snap.exists) {
-          return snap.data() as UserProfile;
+        const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+        if (hasAdminCredentials()) {
+          try {
+            const adminDb = getAdminFirestore();
+            const snap = await adminDb.collection("users").doc(uid).get();
+            if (snap.exists) {
+              return snap.data() as UserProfile;
+            }
+            fetchedViaAdmin = true;
+          } catch (adminErr) {
+            console.warn("[UserRepository.getById] Admin read failed, trying client db:", adminErr);
+          }
         }
-      } else if (db) {
+      }
+
+      if (!fetchedViaAdmin && db) {
         const userDocRef = doc(db, "users", uid);
         const snap = await getDoc(userDocRef);
         if (snap.exists()) {

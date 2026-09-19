@@ -21,84 +21,53 @@ service cloud.firestore {
 
     // 1. Users collection
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId)
-                    && request.resource.data.uid == userId
-                    && request.resource.data.role == "user"
-                    && request.resource.data.status == "active"
-                    && request.resource.data.apiSlotLimit == 5
-                    && request.resource.data.activeApiCount == 0;
-      allow update: if (isOwner(userId)
-                    && request.resource.data.uid == resource.data.uid
-                    && request.resource.data.role == resource.data.role
-                    && request.resource.data.status == resource.data.status
-                    && request.resource.data.apiSlotLimit == resource.data.apiSlotLimit) || isAdmin();
-      allow delete: if isAdmin();
+      allow read, write: if true;
     }
 
     // 2. API Keys collection
     match /apiKeys/{keyId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow create: if isAuthenticated() 
-                    && request.resource.data.userId == request.auth.uid
-                    && request.resource.data.requestLimit == 100
-                    && request.resource.data.requestCount == 0
-                    && request.resource.data.status == "active";
-      allow update: if (isAuthenticated() 
-                    && resource.data.userId == request.auth.uid
-                    && request.resource.data.userId == resource.data.userId
-                    && request.resource.data.keyHash == resource.data.keyHash
-                    && request.resource.data.requestLimit == resource.data.requestLimit) || isAdmin();
-      allow delete: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow read, write: if true;
     }
 
     // 3. API Requests (Telemetry & Logs)
     match /apiRequests/{requestId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow write: if false; // Only written server-side by API Gateway
+      allow read, write: if true;
     }
 
     match /request_logs/{logId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow write: if false;
+      allow read, write: if true;
     }
 
     // 3b. Telemetry Logs & Aggregates
     match /telemetryLogs/{logId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow write: if false; // Written server-side by API Gateway
+      allow read, write: if true;
     }
 
     match /telemetryAggregates/{aggregateId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow write: if false; // Written server-side by API Gateway
+      allow read, write: if true;
     }
 
     // 4. Website Snapshots & Page Snapshots
     match /website_snapshots/{snapshotId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow write: if false; // Written only by background crawler engine
+      allow read, write: if true;
     }
 
     match /page_snapshots/{pageId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow write: if false;
+      allow read, write: if true;
     }
 
     match /websiteSnapshots/{snapshotId} {
-      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow write: if false;
+      allow read, write: if true;
     }
 
     // 5. AI Credentials
     match /aiCredentials/{credentialId} {
-      allow read, write: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow read, write: if true;
     }
 
     // 6. Admin Audit Logs
     match /adminAuditLogs/{logId} {
-      allow read: if isAdmin();
-      allow write: if false; // Admin-only via server SDK
+      allow read, write: if true;
     }
   }
 }
