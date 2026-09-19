@@ -15,6 +15,7 @@ import {
   Shield,
   LogOut,
   ExternalLink,
+  Github,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -78,28 +79,44 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
           </nav>
         </div>
 
-        {/* Developer Docs */}
+        {/* Developer Docs & Profile */}
         <div>
           <div className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80 mb-2">
             Developer
           </div>
-          <a
-            href="/TechyBoy_AI_Platform.pptx"
-            download="TechyBoy AI Platform.pptx"
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => {
-              fetch("/api/docs/open-ppt", { method: "POST" }).catch(() => {});
-            }}
-            className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors cursor-pointer"
-            title="Open TechyBoy AI Platform Presentation (PPT)"
-          >
-            <span className="flex items-center gap-3">
-              <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-              Documentation
-            </span>
-            <ExternalLink className="h-3 w-3 opacity-60" />
-          </a>
+          <div className="space-y-1">
+            <a
+              href="/TechyBoy_AI_Platform.pptx"
+              download="TechyBoy AI Platform.pptx"
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => {
+                fetch("/api/docs/open-ppt", { method: "POST" }).catch(() => {});
+              }}
+              className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors cursor-pointer"
+              title="Open TechyBoy AI Platform Presentation (PPT)"
+            >
+              <span className="flex items-center gap-3">
+                <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                Documentation
+              </span>
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+
+            <a
+              href="https://github.com/aqmmarshaikh"
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors cursor-pointer"
+              title="Developer Profile on GitHub (aqmmarshaikh)"
+            >
+              <span className="flex items-center gap-3">
+                <Github className="h-4 w-4 shrink-0 text-muted-foreground" />
+                Developer Details
+              </span>
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+          </div>
         </div>
 
         {/* Admin Section (Only shown if authorized admin) */}
