@@ -9,6 +9,120 @@ export type SnapshotStatus =
   | "failed"
   | "expired";
 
+export type PageCrawlState =
+  | "SUCCESS"
+  | "HTTP_404"
+  | "HTTP_403"
+  | "HTTP_429"
+  | "HTTP_5XX"
+  | "TIMEOUT"
+  | "DNS_ERROR"
+  | "ROBOTS_BLOCKED"
+  | "REDIRECT_LOOP"
+  | "CONTENT_TOO_LARGE"
+  | "FAILED"
+  | "SKIPPED_DUPLICATE";
+
+export interface TechnologyEvidence {
+  name: string;
+  category: string;
+  confidence?: string; // "high" | "medium" | "low"
+  evidence?: string;   // e.g. "header: x-powered-by", "script: /_next/static", "meta: generator"
+  version?: string;
+}
+
+export interface CrawlQualityReport {
+  pagesDiscovered: number;
+  pagesAttempted: number;
+  pagesSuccessful: number;
+  pagesFailed: number;
+  duplicatesSkipped: number;
+  extractionSuccessRatePct: number;
+  seoHealthScorePct: number;
+  structuredDataCount: number;
+  averagePageLatencyMs: number;
+  totalAssetsExtracted: number;
+  crawlDurationMs: number;
+  warnings: string[];
+}
+
+export interface LinkGraphNode {
+  id: string; // URL
+  label: string; // Title or pathname
+  inDegree: number;
+  outDegree: number;
+}
+
+export interface LinkGraphEdge {
+  source: string;
+  target: string;
+  anchorText?: string;
+  rel?: string;
+}
+
+export interface LinkGraphData {
+  nodes: LinkGraphNode[];
+  edges: LinkGraphEdge[];
+}
+
+export interface StructuredDataItem {
+  type: string; // e.g. "Organization", "WebSite", "Product", "FAQPage"
+  rawJson?: string;
+  parsed?: Record<string, any>;
+  source: "json-ld" | "microdata";
+}
+
+export interface SeoAuditSummary {
+  missingTitle: boolean;
+  missingDescription: boolean;
+  missingH1: boolean;
+  multipleH1s: boolean;
+  missingCanonical: boolean;
+  brokenCanonical: boolean;
+  missingAltCount: number;
+  totalImagesCount: number;
+  hasOpenGraph: boolean;
+  hasTwitterCard: boolean;
+  hasSchemaOrg: boolean;
+}
+
+export interface PublicDocumentLink {
+  url: string;
+  type: "pdf" | "doc" | "docx" | "xls" | "xlsx" | "zip" | "other";
+  title?: string;
+  sourcePageUrl: string;
+}
+
+export interface FormFieldInfo {
+  name: string;
+  type?: string;
+  label?: string;
+  placeholder?: string;
+  required?: boolean;
+}
+
+export interface PublicFormSchema {
+  formId?: string;
+  action?: string;
+  method?: string;
+  fields?: FormFieldInfo[];
+  submitButtonText?: string;
+}
+
+export interface PublicContactInfo {
+  emails?: string[];
+  phones?: string[];
+  socialLinks?: Array<{ platform: string; url: string }>;
+  addresses?: string[];
+}
+
+export interface DataProvenance {
+  sourceUrl: string;
+  extractedAt: number;
+  extractionMethod: "cheerio_dom" | "spa_hydration" | "rendered_dom";
+  status: "observed" | "inferred" | "unavailable";
+}
+
 export interface WebsiteSnapshotRecord {
   id: string;
   websiteId: string;
@@ -22,17 +136,32 @@ export interface WebsiteSnapshotRecord {
   status: SnapshotStatus;
   pageCount: number;
   assetCount?: number;
-  technologies?: Array<{ name: string; category: string; confidence?: string }>;
+  technologies?: Array<TechnologyEvidence>;
   designTokens?: {
-    colors?: { primary?: string; secondary?: string; palette?: string[] };
-    typography?: { primaryFont?: string; headingFont?: string };
+    colors?: { primary?: string; secondary?: string; accent?: string; palette?: string[] };
+    typography?: { primaryFont?: string; headingFont?: string; fontSources?: string[] };
     spacing?: { containerWidth?: string };
     borders?: { radius?: string };
+    layoutMode?: "flex" | "grid" | "mixed";
   };
   apiId?: string;
   createdAt: number | string | Date;
   updatedAt: number | string | Date;
   expiresAt?: number | string | Date;
+  
+  // Production hardening & Deep intelligence extensions
+  schemaVersion?: string; // "2.0"
+  snapshotVersion?: number; // 1, 2, 3...
+  crawlJobId?: string;
+  robotsTxt?: {
+    allowed: boolean;
+    crawlDelay?: number;
+    sitemaps?: string[];
+  };
+  sitemapsDiscovered?: string[];
+  qualityReport?: CrawlQualityReport;
+  linkGraph?: LinkGraphData;
+  contactInfo?: PublicContactInfo;
   metadata?: Record<string, unknown>;
 }
 
@@ -43,50 +172,93 @@ export interface PageSnapshotRecord {
   pageId: string;
   snapshotId: string;
   url: string;
+  finalUrl?: string;
   title?: string;
   description?: string;
+  crawlState?: PageCrawlState;
+  httpStatus?: number;
+  contentType?: string;
+  contentHash?: string; // SHA-256 hash of text content for deduplication
+  redirectChain?: string[];
+  timingMs?: number;
+
   content?: {
     headings?: Array<{ level: number; text: string; selector?: string }>;
     paragraphs?: string[];
     buttons?: Array<{ text: string; href?: string }>;
-    links?: Array<{ text: string; href: string }>;
+    links?: Array<{ text: string; href: string; internal?: boolean; nofollow?: boolean; location?: string }>;
     faqs?: Array<{ question: string; answer: string }>;
-    forms?: Array<{ formId?: string; fields?: Array<{ name: string; type?: string }> }>;
+    forms?: Array<PublicFormSchema>;
+    tables?: Array<{ headers: string[]; rowCount: number; sampleRows?: string[][] }>;
     ctas?: Array<{ text: string; href?: string }>;
+    visibleTextExcerpt?: string;
+    breadcrumbs?: Array<{ label: string; url?: string }>;
+    publicDocuments?: Array<PublicDocumentLink>;
+    contactInfo?: PublicContactInfo;
   };
+  
+  structuredData?: Array<StructuredDataItem>;
+
   design?: {
     fontFamilies?: string[];
     colors?: string[];
     layout?: Record<string, unknown>;
+    detectedComponents?: Array<{ name: string; type: string; confidence?: string }>;
   };
+  
   seo?: {
     canonicalUrl?: string;
     robotsDirective?: string;
+    language?: string;
+    viewport?: string;
+    charset?: string;
+    hreflang?: Array<{ lang: string; href: string }>;
     ogTitle?: string;
     ogDescription?: string;
     ogImage?: string;
     ogType?: string;
+    ogSiteName?: string;
     twitterCard?: string;
     twitterTitle?: string;
     twitterDescription?: string;
     twitterImage?: string;
     schemaOrgTypes?: string[];
+    audit?: SeoAuditSummary;
   };
+  
   media?: {
-    images?: Array<{ url: string; alt?: string; width?: number; height?: number }>;
+    images?: Array<{
+      url: string;
+      alt?: string;
+      width?: number;
+      height?: number;
+      format?: string;
+      loading?: "lazy" | "eager";
+    }>;
     svgs?: Array<{ content?: string; name?: string }>;
-    videos?: Array<{ url: string; type?: string }>;
+    videos?: Array<{
+      url: string;
+      type?: "html5" | "youtube" | "vimeo" | "embed";
+      poster?: string;
+    }>;
+    audios?: Array<{ url: string; type?: string }>;
   };
+
   navigation?: {
     menuItems?: Array<{ label: string; url: string }>;
+    footerItems?: Array<{ label: string; url: string }>;
   };
+
   components?: Array<{
     name: string;
     type: string;
     selector?: string;
   }>;
+
   responsive?: {
     mobileDifferences?: string[];
   };
+
+  provenance?: DataProvenance;
   createdAt: number | string | Date;
 }

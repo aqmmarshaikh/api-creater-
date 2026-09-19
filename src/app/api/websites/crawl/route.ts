@@ -84,6 +84,8 @@ export async function POST(request: NextRequest) {
         pageCount: crawlResult.pages.length,
         apiKey: generatedKeyResult?.apiKey || null,
         rawSecret: generatedKeyResult?.rawSecret || null,
+        qualityReport: crawlResult.snapshot.qualityReport,
+        sitemapsDiscovered: crawlResult.snapshot.sitemapsDiscovered,
       },
     });
   } catch (err: any) {

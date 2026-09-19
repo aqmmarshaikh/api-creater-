@@ -16,7 +16,7 @@ const nextConfig = {
       {
         source: "/((?!api).*)*",
         headers: [
-          { key: "Cross-Origin-Opener-Policy", value: "unsafe-none" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
         ],
       },
     ];

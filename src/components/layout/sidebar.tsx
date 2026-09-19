@@ -84,10 +84,15 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
             Developer
           </div>
           <a
-            href="https://github.com"
+            href="/TechyBoy_AI_Platform.pptx"
+            download="TechyBoy AI Platform.pptx"
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors"
+            onClick={() => {
+              fetch("/api/docs/open-ppt", { method: "POST" }).catch(() => {});
+            }}
+            className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors cursor-pointer"
+            title="Open TechyBoy AI Platform Presentation (PPT)"
           >
             <span className="flex items-center gap-3">
               <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />

@@ -1,0 +1,222 @@
+import * as cheerio from "cheerio";
+import { UrlNormalizerService } from "./url-normalizer.service";
+import { SsrfGuardService } from "./ssrf-guard.service";
+
+export interface RobotsTxtData {
+  allowed: boolean;
+  crawlDelay?: number;
+  sitemaps: string[];
+  disallowedPatterns: string[];
+  allowedPatterns: string[];
+}
+
+export class RobotsSitemapService {
+  /**
+   * Fetches and parses /robots.txt from the website origin
+   */
+  public static async fetchRobotsTxt(rootUrl: string): Promise<RobotsTxtData> {
+    const result: RobotsTxtData = {
+      allowed: true,
+      sitemaps: [],
+      disallowedPatterns: [],
+      allowedPatterns: [],
+    };
+
+    try {
+      const origin = new URL(rootUrl).origin;
+      const robotsUrl = `${origin}/robots.txt`;
+
+      // Quick SSRF check on robots.txt URL
+      if (SsrfGuardService.isDirectlyBlockedHostname(new URL(robotsUrl).hostname)) {
+        return result;
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+      const res = await fetch(robotsUrl, {
+        headers: {
+          "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev)",
+          "Accept": "text/plain,*/*",
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (!res.ok) {
+        return result;
+      }
+
+      const text = await res.text();
+      const lines = text.split(/\r?\n/);
+      let appliesToUs = false;
+
+      for (const rawLine of lines) {
+        const line = rawLine.split("#")[0].trim(); // Remove comments
+        if (!line) continue;
+
+        const separatorIdx = line.indexOf(":");
+        if (separatorIdx === -1) continue;
+
+        const directive = line.slice(0, separatorIdx).trim().toLowerCase();
+        const value = line.slice(separatorIdx + 1).trim();
+
+        if (directive === "user-agent") {
+          const ua = value.toLowerCase();
+          appliesToUs = ua === "*" || ua.includes("techyboy") || ua.includes("bot");
+        } else if (directive === "sitemap" && value) {
+          const normalized = UrlNormalizerService.normalize(value, origin);
+          if (normalized && !result.sitemaps.includes(normalized)) {
+            result.sitemaps.push(normalized);
+          }
+        } else if (appliesToUs) {
+          if (directive === "disallow" && value) {
+            result.disallowedPatterns.push(value);
+          } else if (directive === "allow" && value) {
+            result.allowedPatterns.push(value);
+          } else if (directive === "crawl-delay") {
+            const delay = parseFloat(value);
+            if (!isNaN(delay)) result.crawlDelay = delay;
+          }
+        }
+      }
+
+      return result;
+    } catch {
+      return result;
+    }
+  }
+
+  /**
+   * Evaluates if a given URL path is disallowed by robots.txt rules
+   */
+  public static isUrlAllowed(urlStr: string, robots: RobotsTxtData): boolean {
+    try {
+      const parsed = new URL(urlStr);
+      const path = parsed.pathname + (parsed.search || "");
+
+      // Check explicit allows first (they take precedence in modern robots.txt)
+      for (const pattern of robots.allowedPatterns) {
+        if (this.matchesRobotsPattern(path, pattern)) {
+          return true;
+        }
+      }
+
+      // Check disallows
+      for (const pattern of robots.disallowedPatterns) {
+        if (this.matchesRobotsPattern(path, pattern)) {
+          return false;
+        }
+      }
+
+      return true;
+    } catch {
+      return true;
+    }
+  }
+
+  private static matchesRobotsPattern(path: string, pattern: string): boolean {
+    if (!pattern) return false;
+    if (pattern === "/") return true;
+
+    // Convert robots wildcard syntax to regex
+    const escaped = pattern
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*");
+
+    const regex = new RegExp(`^${escaped}`);
+    return regex.test(path);
+  }
+
+  /**
+   * Discovers URLs from declared and standard sitemap locations
+   */
+  public static async discoverSitemapUrls(rootUrl: string, declaredSitemaps: string[] = [], maxUrls = 100): Promise<string[]> {
+    const discovered = new Set<string>();
+    const origin = new URL(rootUrl).origin;
+    const rootDomain = UrlNormalizerService.extractDomain(rootUrl);
+
+    // Standard fallback sitemap paths if none declared
+    const candidateSitemaps = [...declaredSitemaps];
+    candidateSitemaps.push(`${origin}/sitemap.xml`);
+    candidateSitemaps.push(`${origin}/sitemap_index.xml`);
+
+    const uniqueCandidates = Array.from(new Set(candidateSitemaps)).slice(0, 5);
+    const visitedSitemaps = new Set<string>();
+
+    for (const sitemapUrl of uniqueCandidates) {
+      if (discovered.size >= maxUrls) break;
+      if (visitedSitemaps.has(sitemapUrl)) continue;
+      visitedSitemaps.add(sitemapUrl);
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+        const res = await fetch(sitemapUrl, {
+          headers: {
+            "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev)",
+            "Accept": "application/xml,text/xml,*/*",
+          },
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        if (!res.ok) continue;
+
+        const xml = await res.text();
+        const $ = cheerio.load(xml, { xmlMode: true });
+
+        // 1. Direct <url><loc> entries
+        $("url > loc").each((_, el) => {
+          if (discovered.size >= maxUrls) return false;
+          const loc = $(el).text().trim();
+          const normalized = UrlNormalizerService.normalize(loc, origin);
+          if (normalized && UrlNormalizerService.isInternalDomain(normalized, rootDomain)) {
+            discovered.add(normalized);
+          }
+        });
+
+        // 2. Nested <sitemap><loc> index entries (crawl first 2 children)
+        const childSitemaps: string[] = [];
+        $("sitemap > loc").each((_, el) => {
+          const childLoc = $(el).text().trim();
+          const normalized = UrlNormalizerService.normalize(childLoc, origin);
+          if (normalized && !visitedSitemaps.has(normalized)) {
+            childSitemaps.push(normalized);
+          }
+        });
+
+        for (const childUrl of childSitemaps.slice(0, 2)) {
+          if (discovered.size >= maxUrls) break;
+          visitedSitemaps.add(childUrl);
+
+          try {
+            const childController = new AbortController();
+            const childTimeout = setTimeout(() => childController.abort(), 3500);
+            const childRes = await fetch(childUrl, {
+              headers: { "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev)" },
+              signal: childController.signal,
+            });
+            clearTimeout(childTimeout);
+
+            if (childRes.ok) {
+              const childXml = await childRes.text();
+              const child$ = cheerio.load(childXml, { xmlMode: true });
+              child$("url > loc").each((_, el) => {
+                if (discovered.size >= maxUrls) return false;
+                const loc = child$(el).text().trim();
+                const normalized = UrlNormalizerService.normalize(loc, origin);
+                if (normalized && UrlNormalizerService.isInternalDomain(normalized, rootDomain)) {
+                  discovered.add(normalized);
+                }
+              });
+            }
+          } catch {}
+        }
+      } catch {}
+    }
+
+    return Array.from(discovered);
+  }
+}
