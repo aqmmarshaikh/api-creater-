@@ -16,6 +16,44 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                if (typeof window === 'undefined') return;
+                var isCoop = function(msg) {
+                  if (!msg) return false;
+                  var str = typeof msg === 'string' ? msg : (msg.message || (msg.toString ? msg.toString() : ''));
+                  return str.indexOf('Cross-Origin-Opener-Policy') !== -1 ||
+                         str.indexOf('window.closed') !== -1 ||
+                         str.indexOf('window.close') !== -1;
+                };
+                var origErr = console.error;
+                console.error = function() {
+                  for (var i = 0; i < arguments.length; i++) {
+                    if (isCoop(arguments[i])) return;
+                  }
+                  origErr.apply(console, arguments);
+                };
+                var origWarn = console.warn;
+                console.warn = function() {
+                  for (var i = 0; i < arguments.length; i++) {
+                    if (isCoop(arguments[i])) return;
+                  }
+                  origWarn.apply(console, arguments);
+                };
+                window.addEventListener('error', function(e) {
+                  if (isCoop(e.message) || isCoop(e.error)) {
+                    e.stopImmediatePropagation();
+                    e.preventDefault();
+                  }
+                }, true);
+              })();
+            `,
+          }}
+        />
+      </head>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased transition-colors duration-200">
         <ThemeProvider>
           <ToastProvider>
