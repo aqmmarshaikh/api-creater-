@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Key, ShieldCheck, Zap, Globe, ArrowRight, Terminal } from "lucide-react";
 import { CodeBlock } from "@/components/ui/code-block";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 
 export default function HomePage() {
   const curlExample = `curl -X GET "https://api-creater-887ef.firebaseapp.com/api/v1/test/auth" \\
@@ -19,6 +20,7 @@ export default function HomePage() {
         </div>
 
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           <Link href="/login">
             <Button variant="ghost" size="sm">
               Sign In
