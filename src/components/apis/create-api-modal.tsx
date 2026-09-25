@@ -10,6 +10,7 @@ import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/components/ui/toast";
 import { ApiKeyRecord } from "@/types/api-key";
 import { ApiPermission } from "@/types/permissions";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 interface CreateApiModalProps {
   open: boolean;
@@ -76,7 +77,15 @@ export function CreateApiModal({ open, onClose, onSuccess }: CreateApiModalProps
         </DialogDescription>
       </DialogHeader>
 
-      <form onSubmit={handleSubmit} className="space-y-4 my-2">
+      <form onSubmit={handleSubmit} className="space-y-4 my-2 relative">
+        {loading && (
+          <TerminalLoader
+            overlay
+            message="Allocating slot & hashing SHA-256 secret..."
+            title="Key Gen"
+            size="sm"
+          />
+        )}
         <div>
           <label className="text-xs font-semibold text-foreground mb-1.5 block">
             API Name <span className="text-destructive">*</span>

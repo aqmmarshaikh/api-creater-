@@ -10,6 +10,7 @@ import { ApiSlotIndicator } from "@/components/apis/api-slot-indicator";
 import { ApiList } from "@/components/apis/api-list";
 import { CreateApiModal } from "@/components/apis/create-api-modal";
 import { OneTimeKeyDialog } from "@/components/apis/one-time-key-dialog";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 import { Plus } from "lucide-react";
 
 export default function ApiKeysManagementPage() {
@@ -84,9 +85,12 @@ export default function ApiKeysManagementPage() {
 
       {/* List */}
       {loading ? (
-        <div className="rounded-xl border border-border/80 bg-card/40 p-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
-          <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-          <span>Loading API keys...</span>
+        <div className="rounded-xl border border-border/80 bg-card/40 p-8 text-center flex flex-col items-center justify-center">
+          <TerminalLoader
+            message="Loading API key slots..."
+            title="API Keys"
+            size="sm"
+          />
         </div>
       ) : (
         <ApiList

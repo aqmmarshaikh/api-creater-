@@ -182,10 +182,19 @@ export interface PageSnapshotRecord {
   redirectChain?: string[];
   timingMs?: number;
 
+  pageType?: string;
+  pageTypeConfidence?: "high" | "medium" | "low";
+
   content?: {
-    headings?: Array<{ level: number; text: string; selector?: string }>;
+    headings?: Array<{ level: number; text: string; selector?: string; section?: string }>;
     paragraphs?: string[];
-    buttons?: Array<{ text: string; href?: string }>;
+    lists?: Array<{ type: "ordered" | "unordered" | "definition"; items: string[] }>;
+    keyValues?: Array<{ key: string; value: string }>;
+    sections?: Array<{ title?: string; type?: string; text?: string; order: number }>;
+    mainContentText?: string;
+    cleanedText?: string;
+    rawExtractedText?: string;
+    buttons?: Array<{ text: string; href?: string; type?: string }>;
     links?: Array<{ text: string; href: string; internal?: boolean; nofollow?: boolean; location?: string }>;
     faqs?: Array<{ question: string; answer: string }>;
     forms?: Array<PublicFormSchema>;

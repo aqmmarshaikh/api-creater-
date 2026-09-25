@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { Globe, Key, CheckCircle2, Copy, Play, ArrowRight, ShieldCheck, Sparkles, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 interface AnalyzeWebsiteModalProps {
   open: boolean;
@@ -120,9 +121,10 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
               >
                 <option value={1}>1 Page (Root only)</option>
-                <option value={3}>3 Pages</option>
-                <option value={5}>5 Pages (Recommended)</option>
-                <option value={10}>10 Pages</option>
+                <option value={3}>3 Pages (Quick audit)</option>
+                <option value={5}>5 Pages (Standard)</option>
+                <option value={8}>8 Pages (Deep Intelligence)</option>
+                <option value={12}>12 Pages (Comprehensive)</option>
               </select>
             </div>
 
@@ -141,13 +143,14 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
           </div>
 
           {loading && (
-            <div className="rounded-lg bg-primary/10 border border-primary/20 p-3.5 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-primary">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>{progressStep}</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                Extracting DOM elements, computed font families, color palettes, and queuing Gemini AI analysis.
+            <div className="rounded-lg bg-black/40 border border-primary/20 p-3 space-y-2 flex flex-col items-center">
+              <TerminalLoader
+                message={progressStep || "Analyzing website..."}
+                title="AI Crawler"
+                size="sm"
+              />
+              <p className="text-[11px] text-muted-foreground text-center">
+                Extracting DOM elements, computed styles, color palettes, and queuing Gemini AI analysis.
               </p>
             </div>
           )}
@@ -181,6 +184,39 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
               Analyzed {createdResult.pageCount} page(s) from {createdResult.snapshot.domain}.
             </p>
           </div>
+
+          {/* Crawled Pages Summary List */}
+          {createdResult.pages && createdResult.pages.length > 0 && (
+            <div className="rounded-lg border border-border bg-card/60 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                <span className="flex items-center gap-1.5">
+                  <Globe className="h-3.5 w-3.5 text-primary" />
+                  Crawled Pages ({createdResult.pages.length})
+                </span>
+                <span className="text-[10px] text-muted-foreground">
+                  Status: {createdResult.snapshot.crawlCoverage?.completionStatus || "completed"}
+                </span>
+              </div>
+              <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                {createdResult.pages.map((p: any, idx: number) => (
+                  <div key={idx} className="flex items-center justify-between gap-2 p-1.5 rounded bg-background/50 border border-border/50 text-[11px]">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-foreground truncate">{p.title || p.url}</p>
+                      <p className="text-[10px] font-mono text-muted-foreground truncate">{p.url}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Badge variant="outline" className="text-[9px] uppercase px-1 py-0 h-4">
+                        {p.pageType || "page"}
+                      </Badge>
+                      <span className="text-[9px] font-mono text-emerald-400 bg-emerald-950/40 px-1 rounded">
+                        {p.httpStatus || 200}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {createdResult.rawSecret ? (
             <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3.5">

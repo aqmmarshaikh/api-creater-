@@ -12,6 +12,7 @@ import { AuthCard } from "@/components/auth/auth-card";
 import { mapFirebaseAuthError } from "@/lib/firebase/error-mapper";
 import { useToast } from "@/components/ui/toast";
 import { Eye, EyeOff, Lock, Mail, User } from "lucide-react";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -105,7 +106,15 @@ export default function SignupPage() {
         </div>
       }
     >
-      <form onSubmit={handleSignup} className="space-y-3.5">
+      <form onSubmit={handleSignup} className="space-y-3.5 relative">
+        {loading && (
+          <TerminalLoader
+            overlay
+            message="Registering developer account..."
+            title="Sign Up"
+            size="sm"
+          />
+        )}
         {formError && (
           <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
             {formError}

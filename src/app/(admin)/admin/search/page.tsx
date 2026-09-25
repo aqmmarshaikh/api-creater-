@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 export default function AdminGlobalSearchPage() {
   const { firebaseUser } = useAuth();
@@ -92,6 +93,16 @@ export default function AdminGlobalSearchPage() {
           </form>
         </CardContent>
       </Card>
+
+      {loading && (
+        <div className="flex justify-center py-10">
+          <TerminalLoader
+            message="Searching platform telemetry..."
+            title="Global Search"
+            size="sm"
+          />
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg bg-destructive/10 border border-destructive/30 p-4 text-xs text-destructive flex items-center gap-2">

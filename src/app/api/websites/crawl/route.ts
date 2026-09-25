@@ -60,9 +60,15 @@ export async function POST(request: NextRequest) {
         console.warn("[POST /api/websites/crawl] ApiKey creation warning:", keyErr);
         const errMsg = keyErr?.message || "";
         const isSlotLimit = errMsg.includes("SLOTS_FULL") || errMsg.includes("limit of 5");
-        const warning = isSlotLimit
-          ? "You have reached your maximum limit of 5 active API slots. Revoke or delete an old key in the API Keys section to create a new one."
-          : (errMsg || "Could not generate temporary API key.");
+        const isCredentialsMissing = errMsg.includes("SERVER_CREDENTIALS_MISSING");
+        const isPermissionDenied = errMsg.includes("PERMISSION_DENIED") || errMsg.includes("insufficient permissions");
+
+        let warning = errMsg || "Could not generate temporary API key.";
+        if (isSlotLimit) {
+          warning = "You have reached your maximum limit of 5 active API slots. Revoke or delete an old key in the API Keys section to create a new one.";
+        } else if (isCredentialsMissing || isPermissionDenied) {
+          warning = "Website snapshot saved successfully! Automatic API key generation requires Firebase Admin Service Account credentials (FIREBASE_ADMIN_PRIVATE_KEY) in server settings. You can create an API key manually in the API Keys section.";
+        }
 
         return NextResponse.json({
           success: true,
@@ -77,11 +83,24 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const pagesSummary = crawlResult.pages.map((p) => ({
+      pageId: p.pageId,
+      url: p.url,
+      title: p.title,
+      pageType: p.pageType,
+      httpStatus: p.httpStatus,
+      crawlState: p.crawlState,
+      headingsCount: p.content?.headings?.length || 0,
+      paragraphsCount: p.content?.paragraphs?.length || 0,
+      linksCount: p.content?.links?.length || 0,
+    }));
+
     return NextResponse.json({
       success: true,
       data: {
         snapshot: crawlResult.snapshot,
         pageCount: crawlResult.pages.length,
+        pages: pagesSummary,
         apiKey: generatedKeyResult?.apiKey || null,
         rawSecret: generatedKeyResult?.rawSecret || null,
         qualityReport: crawlResult.snapshot.qualityReport,

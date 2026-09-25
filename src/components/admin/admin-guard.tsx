@@ -6,6 +6,7 @@ import { useAuth } from "@/context/auth-context";
 import { ShieldAlert, ArrowRight, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 interface AdminGuardProps {
   children: React.ReactNode;
@@ -57,10 +58,11 @@ export function AdminGuard({ children }: AdminGuardProps) {
   if (loading || isVerifying) {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="h-10 w-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm text-muted-foreground font-mono">Verifying administrator authorization...</p>
-        </div>
+        <TerminalLoader
+          message="Verifying administrator authorization..."
+          title="Admin Security"
+          size="md"
+        />
       </div>
     );
   }

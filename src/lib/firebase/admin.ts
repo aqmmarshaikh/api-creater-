@@ -2,21 +2,9 @@ import * as admin from "firebase-admin";
 
 export function hasAdminCredentials(): boolean {
   if (typeof window !== "undefined") return false;
-  const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY;
-  if (
-    clientEmail &&
-    privateKey &&
-    clientEmail.trim().length > 0 &&
-    privateKey.trim().length > 0
-  ) {
-    return true;
-  }
-  const projectId =
-    process.env.FIREBASE_ADMIN_PROJECT_ID ||
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
-    "api-creater-887ef";
-  return Boolean(projectId);
+  const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim();
+  const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.trim();
+  return Boolean(clientEmail && privateKey);
 }
 
 function getAdminApp() {

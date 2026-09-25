@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
 import {
   Activity,
@@ -27,7 +27,7 @@ export default function SystemHealthPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchSystemHealth = async (isManual = false) => {
+  const fetchSystemHealth = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
       const token = await firebaseUser?.getIdToken();
@@ -52,11 +52,11 @@ export default function SystemHealthPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [firebaseUser]);
 
   useEffect(() => {
     fetchSystemHealth();
-  }, [firebaseUser]);
+  }, [fetchSystemHealth]);
 
   return (
     <div className="space-y-6">

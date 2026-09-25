@@ -21,6 +21,8 @@ import { MediaExtractorService } from "./crawler/media-extractor.service";
 import { DesignExtractorService } from "./crawler/design-extractor.service";
 import { TechDetectorService } from "./crawler/tech-detector.service";
 import { SpaHydrationExtractorService } from "./crawler/spa-hydration-extractor.service";
+import { PageClassifierService } from "./crawler/page-classifier.service";
+import { CrawlQueueService } from "./crawler/crawl-queue.service";
 
 export interface CrawlResult {
   snapshot: WebsiteSnapshotRecord;
@@ -69,98 +71,105 @@ export class CrawlerService {
     const redirectChain: string[] = [];
     const maxRedirects = 5;
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      const startTime = performance.now();
-      try {
-        // Multi-stage SSRF verification before each hop
-        const ssrfCheck = await SsrfGuardService.validateUrl(currentUrl);
-        if (!ssrfCheck.valid) {
-          return { errorState: "DNS_ERROR", message: ssrfCheck.error || "SSRF blocked" };
+    for (let hop = 0; hop <= maxRedirects; hop++) {
+      let lastError: any = null;
+      let response: Response | null = null;
+      let timingMs = 0;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const startTime = performance.now();
+        try {
+          // Multi-stage SSRF verification before each hop
+          const ssrfCheck = await SsrfGuardService.validateUrl(currentUrl);
+          if (!ssrfCheck.valid) {
+            return { errorState: "DNS_ERROR", message: ssrfCheck.error || "SSRF blocked" };
+          }
+
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s per-page timeout
+
+          response = await fetch(currentUrl, {
+            headers: {
+              "User-Agent": "Mozilla/5.0 (compatible; TechyBoy-Website-Intelligence-Engine/2.0; +https://techyboy.dev; contact@techyboy.dev)",
+              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+              "Accept-Language": "en-US,en;q=0.9",
+            },
+            redirect: "manual", // Handle redirects manually for strict SSRF validation
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
+
+          timingMs = Math.round(performance.now() - startTime);
+          break; // Successfully got response, break retry loop
+        } catch (err: any) {
+          lastError = err;
+          if (attempt < maxRetries) {
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          }
+        }
+      }
+
+      if (!response) {
+        if (lastError?.name === "AbortError") {
+          return { errorState: "TIMEOUT", message: "Request timed out after 8000ms" };
+        }
+        return { errorState: "FAILED", message: lastError?.message || "Network request failed" };
+      }
+
+      // Handle Redirects manually (301, 302, 303, 307, 308)
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get("location");
+        if (!location) {
+          return { errorState: "FAILED", message: "Redirect without location header" };
         }
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 7000); // 7s timeout
+        redirectChain.push(currentUrl);
+        if (redirectChain.length > maxRedirects) {
+          return { errorState: "REDIRECT_LOOP", message: "Exceeded maximum redirect depth" };
+        }
 
-        const response = await fetch(currentUrl, {
-          headers: {
-            "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev; contact@techyboy.dev)",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.9",
-          },
-          redirect: "manual", // Handle redirects manually for strict SSRF validation
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
+        try {
+          const nextUrlObj = new URL(location, currentUrl);
+          nextUrlObj.hash = "";
+          const nextUrl = nextUrlObj.href;
 
-        const timingMs = Math.round(performance.now() - startTime);
-
-        // Handle Redirects manually (301, 302, 303, 307, 308)
-        if ([301, 302, 303, 307, 308].includes(response.status)) {
-          const location = response.headers.get("location");
-          if (!location) {
-            return { errorState: "FAILED", message: "Redirect without location header" };
-          }
-
-          redirectChain.push(currentUrl);
-          if (redirectChain.length > maxRedirects) {
-            return { errorState: "REDIRECT_LOOP", message: "Exceeded maximum redirect depth" };
-          }
-
-          const nextUrl = UrlNormalizerService.normalize(location, currentUrl);
-          if (!nextUrl) {
-            return { errorState: "FAILED", message: "Invalid redirect target URL" };
+          if (redirectChain.includes(nextUrl)) {
+            return { errorState: "REDIRECT_LOOP", message: `Redirect loop detected between ${currentUrl} and ${nextUrl}` };
           }
 
           currentUrl = nextUrl;
-          continue; // Follow validated redirect
+          continue; // Proceed to next hop
+        } catch {
+          return { errorState: "FAILED", message: "Invalid redirect target URL" };
         }
-
-        if (response.status === 404) {
-          return { errorState: "HTTP_404", message: "Page not found (404)" };
-        }
-        if (response.status === 403) {
-          return { errorState: "HTTP_403", message: "Access forbidden (403)" };
-        }
-        if (response.status === 429) {
-          if (attempt < maxRetries) {
-            const retryAfter = parseInt(response.headers.get("retry-after") || "1", 10);
-            await new Promise((r) => setTimeout(r, Math.min(retryAfter * 1000, 2000)));
-            continue;
-          }
-          return { errorState: "HTTP_429", message: "Rate limit reached (429)" };
-        }
-        if (response.status >= 500) {
-          if (attempt < maxRetries) {
-            await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
-            continue;
-          }
-          return { errorState: "HTTP_5XX", message: `Server error (${response.status})` };
-        }
-
-        const html = await response.text();
-        return {
-          ok: response.ok,
-          status: response.status,
-          html,
-          finalUrl: currentUrl,
-          redirectChain,
-          headers: response.headers,
-          timingMs,
-        };
-      } catch (err: any) {
-        if (err.name === "AbortError") {
-          if (attempt < maxRetries) continue;
-          return { errorState: "TIMEOUT", message: "Request timed out after 7000ms" };
-        }
-        if (attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 400));
-          continue;
-        }
-        return { errorState: "FAILED", message: err.message || "Network request failed" };
       }
+
+      if (response.status === 404) {
+        return { errorState: "HTTP_404", message: "Page not found (404)" };
+      }
+      if (response.status === 403) {
+        return { errorState: "HTTP_403", message: "Access forbidden (403)" };
+      }
+      if (response.status === 429) {
+        return { errorState: "HTTP_429", message: "Rate limit reached (429)" };
+      }
+      if (response.status >= 500) {
+        return { errorState: "HTTP_5XX", message: `Server error (${response.status})` };
+      }
+
+      const html = await response.text();
+      return {
+        ok: response.ok,
+        status: response.status,
+        html,
+        finalUrl: currentUrl,
+        redirectChain,
+        headers: response.headers,
+        timingMs,
+      };
     }
 
-    return { errorState: "FAILED", message: "Max retries exceeded" };
+    return { errorState: "REDIRECT_LOOP", message: "Exceeded maximum redirect depth" };
   }
 
   /**
@@ -169,7 +178,7 @@ export class CrawlerService {
   public static async crawlWebsite(
     targetUrl: string,
     userId: string,
-    maxPagesToCrawl: number = 5
+    maxPagesToCrawl: number = 8
   ): Promise<CrawlResult> {
     const crawlStartTime = Date.now();
     const crawlJobId = `job_${generateSecureToken(16)}`;
@@ -181,7 +190,6 @@ export class CrawlerService {
     }
 
     const rootUrl = ssrfResult.normalizedUrl;
-    const origin = new URL(rootUrl).origin;
     const domain = UrlNormalizerService.extractDomain(rootUrl);
 
     const snapshotId = `snap_${generateSecureToken(16)}`;
@@ -189,20 +197,22 @@ export class CrawlerService {
 
     // 2. Discover Robots.txt and XML Sitemaps
     const robotsData = await RobotsSitemapService.fetchRobotsTxt(rootUrl);
-    const discoveredSitemapUrls = await RobotsSitemapService.discoverSitemapUrls(rootUrl, robotsData.sitemaps, 50);
+    const discoveredSitemapUrls = await RobotsSitemapService.discoverSitemapUrls(rootUrl, robotsData.sitemaps, 150);
 
-    // 3. Initialize Crawl Queue and Deduplication Engine
+    // 3. Initialize Strategic Priority Queue and Deduplication Engine
     const deduplicator = new DeduplicatorService();
-    const queue: string[] = [rootUrl];
+    const crawlQueue = new CrawlQueueService();
+
+    // Enqueue Root Homepage (Priority 100)
+    crawlQueue.enqueue(rootUrl, domain, "root", 0);
 
     // Seed queue with discovered sitemap URLs (bounded)
     for (const smUrl of discoveredSitemapUrls) {
-      if (smUrl !== rootUrl && !queue.includes(smUrl)) {
-        queue.push(smUrl);
+      if (smUrl !== rootUrl) {
+        crawlQueue.enqueue(smUrl, domain, "sitemap", 1);
       }
     }
 
-    let pagesDiscovered = queue.length;
     let pagesAttempted = 0;
     let pagesSuccessful = 0;
     let pagesFailed = 0;
@@ -219,9 +229,12 @@ export class CrawlerService {
     let siteDescription = "";
     let totalLatency = 0;
 
-    // 4. Crawl Loop with Controlled Budget
-    while (queue.length > 0 && pages.length < maxPagesToCrawl) {
-      const currentUrl = queue.shift()!;
+    // 4. Crawl Loop with Controlled Priority Budget
+    while (crawlQueue.size > 0 && pages.length < maxPagesToCrawl) {
+      const nextItem = crawlQueue.dequeue();
+      if (!nextItem) break;
+
+      const currentUrl = nextItem.url;
       if (deduplicator.hasVisitedUrl(currentUrl)) continue;
       deduplicator.markUrlVisited(currentUrl);
       pagesAttempted++;
@@ -237,6 +250,8 @@ export class CrawlerService {
           url: currentUrl,
           title: "Robots Blocked",
           crawlState: "ROBOTS_BLOCKED",
+          pageType: "blocked",
+          pageTypeConfidence: "high",
           httpStatus: 403,
           createdAt: Date.now(),
         });
@@ -254,6 +269,7 @@ export class CrawlerService {
           snapshotId,
           url: currentUrl,
           crawlState: fetchResult.errorState,
+          pageType: "error",
           createdAt: Date.now(),
         });
         continue;
@@ -282,13 +298,21 @@ export class CrawlerService {
       const techList = TechDetectorService.detect($, html, fetchResult.headers);
       const hydration = SpaHydrationExtractorService.extract($, html);
 
+      // Classify Page Type
+      const classification = PageClassifierService.classify(
+        currentUrl,
+        pageTitle,
+        content.headings.map((h) => h.text),
+        seo.schemaOrgTypes
+      );
+
       // Enrich content if SPA hydration yielded dynamic data
       if (hydration.hasHydrationState && content.paragraphs.length < 3 && hydration.paragraphs.length > 0) {
         content.paragraphs.push(...hydration.paragraphs.slice(0, 15));
       }
       if (hydration.headings.length > 0 && content.headings.length < 3) {
         hydration.headings.slice(0, 10).forEach((h, i) => {
-          content.headings.push({ level: 2, text: h, selector: `hydration:h_${i + 1}` });
+          content.headings.push({ level: 2, text: h, selector: `hydration:h_${i + 1}`, section: "hydration" });
         });
       }
 
@@ -318,9 +342,9 @@ export class CrawlerService {
         }
       }
 
-      // 6. Deep URL Discovery: Discover and queue new internal links
+      // 6. Deep URL Discovery: Discover and queue new internal links using robust domain matching
       for (const link of content.links) {
-        if (link.internal && !link.nofollow && link.href.startsWith(origin)) {
+        if (link.internal && !link.nofollow && UrlNormalizerService.isInternalDomain(link.href, domain)) {
           // Track Link Graph edge
           linkEdges.push({
             source: currentUrl,
@@ -339,14 +363,13 @@ export class CrawlerService {
           }
           linkNodesMap.get(link.href)!.inDegree++;
 
-          if (!deduplicator.hasVisitedUrl(link.href) && !queue.includes(link.href)) {
-            queue.push(link.href);
-            pagesDiscovered++;
-          }
+          // Enqueue with priority ranking
+          const location = (link.location || "body") as any;
+          crawlQueue.enqueue(link.href, domain, location, nextItem.depth + 1, currentUrl);
         }
       }
 
-      // 7. Construct Full Page Record
+      // 7. Construct Full Rich Page Record
       const pageRecord: PageSnapshotRecord = {
         pageId: `page_${pages.length + 1}`,
         snapshotId,
@@ -354,6 +377,8 @@ export class CrawlerService {
         finalUrl: fetchResult.finalUrl,
         title: pageTitle,
         description: pageDesc,
+        pageType: classification.pageType,
+        pageTypeConfidence: classification.confidence,
         crawlState: "SUCCESS",
         httpStatus: fetchResult.status,
         contentType: fetchResult.headers.get("content-type") || "text/html",
@@ -412,7 +437,7 @@ export class CrawlerService {
     const totalStructuredData = pages.reduce((acc, p) => acc + (p.structuredData?.length || 0), 0);
 
     const qualityReport: CrawlQualityReport = {
-      pagesDiscovered,
+      pagesDiscovered: crawlQueue.totalDiscovered,
       pagesAttempted,
       pagesSuccessful,
       pagesFailed,
@@ -476,7 +501,7 @@ export class CrawlerService {
         crawlDelay: robotsData.crawlDelay,
         sitemaps: robotsData.sitemaps,
       },
-      sitemapsDiscovered: discoveredSitemapUrls.slice(0, 20),
+      sitemapsDiscovered: discoveredSitemapUrls.slice(0, 25),
       qualityReport,
       linkGraph: {
         nodes: linkGraphNodes,

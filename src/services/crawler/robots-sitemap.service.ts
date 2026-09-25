@@ -32,7 +32,7 @@ export class RobotsSitemapService {
       }
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
 
       const res = await fetch(robotsUrl, {
         headers: {
@@ -129,19 +129,22 @@ export class RobotsSitemapService {
   }
 
   /**
-   * Discovers URLs from declared and standard sitemap locations
+   * Discovers URLs from declared and standard sitemap locations including index files
    */
-  public static async discoverSitemapUrls(rootUrl: string, declaredSitemaps: string[] = [], maxUrls = 100): Promise<string[]> {
+  public static async discoverSitemapUrls(rootUrl: string, declaredSitemaps: string[] = [], maxUrls = 150): Promise<string[]> {
     const discovered = new Set<string>();
     const origin = new URL(rootUrl).origin;
     const rootDomain = UrlNormalizerService.extractDomain(rootUrl);
 
-    // Standard fallback sitemap paths if none declared
+    // Standard candidate sitemap paths
     const candidateSitemaps = [...declaredSitemaps];
     candidateSitemaps.push(`${origin}/sitemap.xml`);
     candidateSitemaps.push(`${origin}/sitemap_index.xml`);
+    candidateSitemaps.push(`${origin}/sitemap-index.xml`);
+    candidateSitemaps.push(`${origin}/sitemaps.xml`);
+    candidateSitemaps.push(`${origin}/sitemap/sitemap.xml`);
 
-    const uniqueCandidates = Array.from(new Set(candidateSitemaps)).slice(0, 5);
+    const uniqueCandidates = Array.from(new Set(candidateSitemaps)).slice(0, 8);
     const visitedSitemaps = new Set<string>();
 
     for (const sitemapUrl of uniqueCandidates) {
@@ -151,12 +154,12 @@ export class RobotsSitemapService {
 
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const timeoutId = setTimeout(() => controller.abort(), 4500);
 
         const res = await fetch(sitemapUrl, {
           headers: {
             "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev)",
-            "Accept": "application/xml,text/xml,*/*",
+            "Accept": "application/xml,text/xml,application/xhtml+xml,*/*",
           },
           signal: controller.signal,
         });
@@ -167,19 +170,23 @@ export class RobotsSitemapService {
         const xml = await res.text();
         const $ = cheerio.load(xml, { xmlMode: true });
 
-        // 1. Direct <url><loc> entries
-        $("url > loc").each((_, el) => {
+        // 1. Direct <url><loc> entries (handles namespaces gracefully)
+        $("url loc, loc").each((_, el) => {
           if (discovered.size >= maxUrls) return false;
-          const loc = $(el).text().trim();
-          const normalized = UrlNormalizerService.normalize(loc, origin);
-          if (normalized && UrlNormalizerService.isInternalDomain(normalized, rootDomain)) {
-            discovered.add(normalized);
+          // Check if parent is a url or child of url
+          const parentTag = $(el).parent().prop("tagName")?.toLowerCase() || "";
+          if (parentTag.includes("url") || parentTag === "") {
+            const loc = $(el).text().trim();
+            const normalized = UrlNormalizerService.normalize(loc, origin);
+            if (normalized && UrlNormalizerService.isInternalDomain(normalized, rootDomain)) {
+              discovered.add(normalized);
+            }
           }
         });
 
-        // 2. Nested <sitemap><loc> index entries (crawl first 2 children)
+        // 2. Sitemap index files: <sitemap><loc>
         const childSitemaps: string[] = [];
-        $("sitemap > loc").each((_, el) => {
+        $("sitemap loc").each((_, el) => {
           const childLoc = $(el).text().trim();
           const normalized = UrlNormalizerService.normalize(childLoc, origin);
           if (normalized && !visitedSitemaps.has(normalized)) {
@@ -187,13 +194,14 @@ export class RobotsSitemapService {
           }
         });
 
-        for (const childUrl of childSitemaps.slice(0, 2)) {
+        // Recursively crawl up to 5 child sitemaps
+        for (const childUrl of childSitemaps.slice(0, 5)) {
           if (discovered.size >= maxUrls) break;
           visitedSitemaps.add(childUrl);
 
           try {
             const childController = new AbortController();
-            const childTimeout = setTimeout(() => childController.abort(), 3500);
+            const childTimeout = setTimeout(() => childController.abort(), 4000);
             const childRes = await fetch(childUrl, {
               headers: { "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev)" },
               signal: childController.signal,
@@ -203,7 +211,7 @@ export class RobotsSitemapService {
             if (childRes.ok) {
               const childXml = await childRes.text();
               const child$ = cheerio.load(childXml, { xmlMode: true });
-              child$("url > loc").each((_, el) => {
+              child$("url loc, loc").each((_, el) => {
                 if (discovered.size >= maxUrls) return false;
                 const loc = child$(el).text().trim();
                 const normalized = UrlNormalizerService.normalize(loc, origin);

@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { AuthCard } from "@/components/auth/auth-card";
 import { mapFirebaseAuthError } from "@/lib/firebase/error-mapper";
 import { useToast } from "@/components/ui/toast";
-import { Eye, EyeOff, Lock, Mail, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 function LoginForm() {
   const router = useRouter();
@@ -175,7 +176,7 @@ export default function LoginPage() {
         </div>
       }
     >
-      <Suspense fallback={<div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}>
+      <Suspense fallback={<TerminalLoader message="Loading auth..." title="Auth" size="sm" />}>
         <LoginForm />
       </Suspense>
     </AuthCard>

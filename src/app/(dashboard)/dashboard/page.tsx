@@ -15,6 +15,7 @@ import { OneTimeKeyDialog } from "@/components/apis/one-time-key-dialog";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Key, Plus, Activity, Globe, ShieldCheck, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 export default function DashboardOverviewPage() {
   const { user } = useAuth();
@@ -183,9 +184,12 @@ export default function DashboardOverviewPage() {
         </div>
 
         {loading ? (
-          <div className="rounded-xl border border-border/80 bg-card/40 p-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
-            <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-            <span>Loading live data...</span>
+          <div className="rounded-xl border border-border/80 bg-card/40 p-8 text-center flex flex-col items-center justify-center">
+            <TerminalLoader
+              message="Fetching live API telemetry..."
+              title="Dashboard"
+              size="sm"
+            />
           </div>
         ) : (
           <ApiList

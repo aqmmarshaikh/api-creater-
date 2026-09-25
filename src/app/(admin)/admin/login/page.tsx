@@ -7,6 +7,7 @@ import { auth, googleProvider } from "@/lib/firebase/client";
 import { Button } from "@/components/ui/button";
 import { Shield, ShieldAlert, LogIn, ArrowLeft, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -52,7 +53,15 @@ export default function AdminLoginPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 transition-colors">
-      <div className="max-w-md w-full rounded-2xl border border-border bg-card p-8 shadow-2xl space-y-6">
+      <div className="max-w-md w-full rounded-2xl border border-border bg-card p-8 shadow-2xl space-y-6 relative overflow-hidden">
+        {loading && (
+          <TerminalLoader
+            overlay
+            message={statusMsg || "Authenticating administrator..."}
+            title="Admin Security"
+            size="sm"
+          />
+        )}
         {/* Header */}
         <div className="text-center space-y-2">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20">

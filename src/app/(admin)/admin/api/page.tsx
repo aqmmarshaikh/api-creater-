@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
 import {
   Cpu,
@@ -30,7 +30,7 @@ export default function ApiIntelligencePage() {
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchIntelligence = async (isManual = false) => {
+  const fetchIntelligence = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
       const token = await firebaseUser?.getIdToken();
@@ -55,11 +55,11 @@ export default function ApiIntelligencePage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [firebaseUser]);
 
   useEffect(() => {
     fetchIntelligence();
-  }, [firebaseUser]);
+  }, [fetchIntelligence]);
 
   const filteredApis = (data?.recentApis || []).filter((api) => {
     const q = search.toLowerCase().trim();

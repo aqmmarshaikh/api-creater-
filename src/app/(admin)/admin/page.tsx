@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
 import {
   Users,
@@ -31,7 +31,7 @@ export default function AdminOverviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchOverview = async (isManual = false) => {
+  const fetchOverview = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
       const token = await firebaseUser?.getIdToken();
@@ -56,11 +56,11 @@ export default function AdminOverviewPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [firebaseUser]);
 
   useEffect(() => {
     fetchOverview();
-  }, [firebaseUser]);
+  }, [fetchOverview]);
 
   return (
     <div className="space-y-6">

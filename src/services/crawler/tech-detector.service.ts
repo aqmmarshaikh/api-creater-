@@ -91,18 +91,83 @@ export class TechDetectorService {
         return { matched: false };
       },
     },
+    // Astro
+    {
+      name: "Astro",
+      category: "Framework",
+      detect: ($, html) => {
+        if ($("[data-astro-cid], astro-island").length > 0) {
+          return { matched: true, evidence: "DOM: astro-island or data-astro-cid attribute", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
+    // Remix
+    {
+      name: "Remix",
+      category: "Framework",
+      detect: ($, html) => {
+        if (html.includes("window.__remixContext")) {
+          return { matched: true, evidence: "Global: window.__remixContext", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
+    // HTMX
+    {
+      name: "HTMX",
+      category: "Frontend Library",
+      detect: ($, html) => {
+        if ($("[hx-get], [hx-post], [hx-target], [hx-swap]").length > 0 || html.includes("htmx.org")) {
+          return { matched: true, evidence: "DOM: hx-* attribute or htmx.org script", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
+    // Alpine.js
+    {
+      name: "Alpine.js",
+      category: "UI Library",
+      detect: ($, html) => {
+        if ($("[x-data], [x-show], [x-bind], [x-on]").length > 0) {
+          return { matched: true, evidence: "DOM: x-data / x-* directive", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
+    // jQuery
+    {
+      name: "jQuery",
+      category: "JavaScript Library",
+      detect: ($, html) => {
+        if (html.includes("jquery.min.js") || html.includes("jquery-") || html.includes("code.jquery.com")) {
+          return { matched: true, evidence: "Script: jQuery source reference", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
     // Tailwind CSS
     {
       name: "Tailwind CSS",
       category: "CSS Framework",
       detect: ($, html) => {
-        // Look for characteristic multi-utility combinations
         const hasTailwindClasses = html.includes("flex-col") && html.includes("items-center") && (html.includes("justify-between") || html.includes("rounded-lg"));
         if (hasTailwindClasses) {
           return { matched: true, evidence: "Utility CSS classes: flex-col, items-center, rounded-lg", confidence: "high" };
         }
         if (html.includes("tailwindcss") || html.includes("/tailwind.")) {
           return { matched: true, evidence: "Stylesheet reference: tailwindcss", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
+    // Bootstrap
+    {
+      name: "Bootstrap",
+      category: "CSS Framework",
+      detect: ($, html) => {
+        if (html.includes("bootstrap.min.css") || html.includes("bootstrap.bundle") || ($(".container-fluid, .navbar-toggler, .col-md-6").length > 0)) {
+          return { matched: true, evidence: "CSS/Classes: bootstrap stylesheet and grid classes", confidence: "high" };
         }
         return { matched: false };
       },
@@ -161,6 +226,17 @@ export class TechDetectorService {
         return { matched: false };
       },
     },
+    // Microsoft Clarity
+    {
+      name: "Microsoft Clarity",
+      category: "Analytics",
+      detect: ($, html) => {
+        if (html.includes("clarity.ms/tag/")) {
+          return { matched: true, evidence: "Script: clarity.ms tracking code", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
     // Cloudflare
     {
       name: "Cloudflare",
@@ -186,6 +262,41 @@ export class TechDetectorService {
         const vercelId = headers?.get("x-vercel-id");
         if (serverHeader.includes("vercel") || vercelId) {
           return { matched: true, evidence: `HTTP Header: x-vercel-id: ${vercelId ? "present" : "header observed"}`, confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
+    // AWS CloudFront
+    {
+      name: "AWS CloudFront",
+      category: "CDN",
+      detect: ($, html, headers) => {
+        const cfId = headers?.get("x-amz-cf-id") || headers?.get("x-amz-cf-pop");
+        const via = headers?.get("via")?.toLowerCase() || "";
+        if (cfId || via.includes("cloudfront")) {
+          return { matched: true, evidence: "HTTP Header: CloudFront CDN signature", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
+    // FontAwesome
+    {
+      name: "FontAwesome",
+      category: "Icon Library",
+      detect: ($, html) => {
+        if (html.includes("fontawesome") || html.includes("font-awesome") || html.includes("fa-") || html.includes("kit.fontawesome.com")) {
+          return { matched: true, evidence: "Stylesheet/Class: FontAwesome icons", confidence: "high" };
+        }
+        return { matched: false };
+      },
+    },
+    // Google Fonts
+    {
+      name: "Google Fonts",
+      category: "Font Provider",
+      detect: ($, html) => {
+        if (html.includes("fonts.googleapis.com") || html.includes("fonts.gstatic.com")) {
+          return { matched: true, evidence: "Link: fonts.googleapis.com stylesheet", confidence: "high" };
         }
         return { matched: false };
       },

@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { RequestLogRecord } from "@/types/request-log";
 import { RequestLogService } from "@/services/request-log.service";
 import { RefreshCw, FileText, Search, Activity, ShieldAlert, CheckCircle2, Clock, Radio } from "lucide-react";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 export default function LogsPage() {
   const { user } = useAuth();
@@ -241,9 +242,12 @@ export default function LogsPage() {
 
       {/* Logs Table / Empty State */}
       {loading ? (
-        <div className="rounded-xl border border-border/80 bg-card/40 p-12 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
-          <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-          <span>Connecting to realtime log stream...</span>
+        <div className="rounded-xl border border-border/80 bg-card/40 p-12 text-center flex flex-col items-center justify-center">
+          <TerminalLoader
+            message="Connecting to realtime log stream..."
+            title="Telemetry Stream"
+            size="sm"
+          />
         </div>
       ) : filteredLogs.length === 0 ? (
         <EmptyState

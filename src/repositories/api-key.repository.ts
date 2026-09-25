@@ -351,9 +351,12 @@ export class ApiKeyRepository {
             apiKey: record,
             rawSecret: generated.rawSecret,
           };
-        } catch (adminErr) {
-          console.warn("[ApiKeyRepository.createKey] Admin write failed, falling back to client db:", adminErr);
+        } catch (adminErr: any) {
+          console.warn("[ApiKeyRepository.createKey] Admin write failed:", adminErr);
+          throw new Error(`ADMIN_WRITE_FAILED: ${adminErr?.message || "Failed to persist API key on server."}`);
         }
+      } else {
+        throw new Error("SERVER_CREDENTIALS_MISSING: Firebase Admin service account credentials are not configured on the server.");
       }
     }
 

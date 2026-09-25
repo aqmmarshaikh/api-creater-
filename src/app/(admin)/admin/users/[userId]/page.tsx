@@ -20,6 +20,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 export default function UserDetailPage() {
   const params = useParams();
@@ -32,7 +33,7 @@ export default function UserDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
 
-  const fetchUserDetail = async () => {
+  const fetchUserDetail = React.useCallback(async () => {
     try {
       const token = await firebaseUser?.getIdToken();
       const res = await fetch(`/api/admin/users/${userId}`, {
@@ -54,11 +55,11 @@ export default function UserDetailPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [userId, firebaseUser]);
 
   useEffect(() => {
     if (userId) fetchUserDetail();
-  }, [userId, firebaseUser]);
+  }, [userId, fetchUserDetail]);
 
   const handleUpdate = async (updates: { status?: string; role?: string }) => {
     setUpdating(true);
@@ -87,9 +88,12 @@ export default function UserDetailPage() {
 
   if (loading) {
     return (
-      <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
-        <div className="h-8 w-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs text-muted-foreground font-mono">Loading user information...</p>
+      <div className="py-12 flex flex-col items-center justify-center">
+        <TerminalLoader
+          message="Loading developer telemetry..."
+          title="User Management"
+          size="sm"
+        />
       </div>
     );
   }

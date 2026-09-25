@@ -14,10 +14,26 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
+    const snapshotId = searchParams.get("snapshotId");
+
+    if (snapshotId) {
+      const snapshot = await SnapshotDataService.getSnapshot(snapshotId);
+      if (!snapshot) {
+        return NextResponse.json(
+          { success: false, error: "Snapshot not found." },
+          { status: 404 }
+        );
+      }
+      const pages = await SnapshotDataService.getPages(snapshotId, 50);
+      return NextResponse.json({
+        success: true,
+        data: { snapshot, pages },
+      });
+    }
 
     if (!userId) {
       return NextResponse.json(
-        { success: false, error: "userId query parameter is required." },
+        { success: false, error: "userId or snapshotId query parameter is required." },
         { status: 400 }
       );
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
 import {
   Users,
@@ -33,7 +33,7 @@ export default function UserManagementPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  const fetchUsers = async (isManual = false) => {
+  const fetchUsers = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
       const token = await firebaseUser?.getIdToken();
@@ -58,11 +58,11 @@ export default function UserManagementPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [firebaseUser]);
 
   useEffect(() => {
     fetchUsers();
-  }, [firebaseUser]);
+  }, [fetchUsers]);
 
   const handleUpdateStatus = async (uid: string, newStatus: string) => {
     setActionLoading(uid);

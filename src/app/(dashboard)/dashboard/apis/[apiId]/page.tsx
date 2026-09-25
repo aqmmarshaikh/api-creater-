@@ -50,7 +50,7 @@ export default function ApiDetailPage() {
     if (keyParam && !userApiKey) {
       setUserApiKey(keyParam);
     }
-  }, [searchParams]);
+  }, [searchParams, userApiKey]);
 
   // Helper to generate code snippets in real-time
   const generateCodeSnippet = (

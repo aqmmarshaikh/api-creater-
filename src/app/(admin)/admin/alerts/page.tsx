@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
 import {
   AlertTriangle,
@@ -25,7 +25,7 @@ export default function AdminAlertsPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchAlerts = async (isManual = false) => {
+  const fetchAlerts = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
     try {
       const token = await firebaseUser?.getIdToken();
@@ -50,11 +50,11 @@ export default function AdminAlertsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [firebaseUser]);
 
   useEffect(() => {
     fetchAlerts();
-  }, [firebaseUser]);
+  }, [fetchAlerts]);
 
   return (
     <div className="space-y-6">

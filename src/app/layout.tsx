@@ -3,6 +3,7 @@ import "./globals.css";
 import { AuthProvider } from "@/context/auth-context";
 import { ToastProvider } from "@/components/ui/toast";
 import { ThemeProvider } from "@/context/theme-context";
+import { LoadingProvider } from "@/context/loading-context";
 
 export const metadata: Metadata = {
   title: "TechyBoy API Platform — SaaS Developer Infrastructure",
@@ -49,6 +50,12 @@ export default function RootLayout({
                     e.preventDefault();
                   }
                 }, true);
+                window.addEventListener('unhandledrejection', function(e) {
+                  if (isCoop(e.reason)) {
+                    e.stopImmediatePropagation();
+                    e.preventDefault();
+                  }
+                }, true);
               })();
             `,
           }}
@@ -57,9 +64,11 @@ export default function RootLayout({
       <body className="min-h-screen bg-background font-sans text-foreground antialiased transition-colors duration-200">
         <ThemeProvider>
           <ToastProvider>
-            <AuthProvider>
-              {children}
-            </AuthProvider>
+            <LoadingProvider>
+              <AuthProvider>
+                {children}
+              </AuthProvider>
+            </LoadingProvider>
           </ToastProvider>
         </ThemeProvider>
       </body>

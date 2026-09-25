@@ -10,6 +10,7 @@ import { Globe, Plus, Sparkles, Layers, Palette, Type, Code, Key, Trash2 } from 
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { AnalyzeWebsiteModal } from "@/components/websites/analyze-website-modal";
+import { SnapshotDetailModal } from "@/components/websites/snapshot-detail-modal";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
 import { useAuth } from "@/context/auth-context";
 import { WebsiteSnapshotRecord } from "@/types/snapshot";
@@ -22,6 +23,7 @@ export default function WebsitesPage() {
   const [snapshots, setSnapshots] = useState<WebsiteSnapshotRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [analyzeOpen, setAnalyzeOpen] = useState(false);
+  const [selectedSnapshot, setSelectedSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
   const [deletingSnap, setDeletingSnap] = useState<WebsiteSnapshotRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -200,6 +202,15 @@ export default function WebsitesPage() {
               <CardFooter className="pt-2 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
                 <span>Created {formatRelativeTime(snap.createdAt)}</span>
                 <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelectedSnapshot(snap)}
+                    className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10"
+                  >
+                    <Layers className="h-3 w-3 mr-1" />
+                    View Intelligence
+                  </Button>
                   <Link href={snap.apiId ? `/dashboard/apis/${snap.apiId}` : "/dashboard/apis"}>
                     <Button variant="outline" size="sm" className="h-7 text-xs">
                       <Key className="h-3 w-3 mr-1" />
@@ -221,6 +232,13 @@ export default function WebsitesPage() {
           ))}
         </div>
       )}
+
+      {/* Snapshot Deep Intelligence Detail Modal */}
+      <SnapshotDetailModal
+        open={!!selectedSnapshot}
+        onClose={() => setSelectedSnapshot(null)}
+        snapshot={selectedSnapshot}
+      />
 
       {/* Deletion Confirmation Dialog */}
       <Dialog open={!!deletingSnap} onOpenChange={(open) => !open && setDeletingSnap(null)}>
