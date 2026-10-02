@@ -1,0 +1,327 @@
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+
+export interface BrowserRenderResult {
+  html: string;
+  interceptedJson: Array<{ url: string; data: any }>;
+  finalUrl: string;
+  title: string;
+  statusCode: number;
+  renderedWithBrowser: boolean;
+}
+
+export interface BrowserRenderOptions {
+  timeoutMs?: number;
+  abortSignal?: AbortSignal;
+  autoScroll?: boolean;
+}
+
+export class BrowserRendererService {
+  private static browserInstance: Browser | null = null;
+  private static isLaunching = false;
+
+  /**
+   * Deterministic heuristic to check if a page requires headless browser rendering.
+   * If static HTML is already complete, returns false (saving CPU/RAM and keeping 200ms speed).
+   */
+  public static shouldUseBrowser(html: string, statusCode = 200): boolean {
+    if (!html || typeof html !== "string") return false;
+
+    // 1. Cloudflare / WAF challenge detection
+    const lowerHtml = html.toLowerCase();
+    if (
+      lowerHtml.includes("just a moment...") ||
+      lowerHtml.includes("checking your browser before accessing") ||
+      lowerHtml.includes("attention required! | cloudflare") ||
+      lowerHtml.includes("challenge-running") ||
+      lowerHtml.includes("cf-browser-verification")
+    ) {
+      return true;
+    }
+
+    // 2. Noscript warnings requiring JS
+    if (
+      lowerHtml.includes("you need to enable javascript") ||
+      lowerHtml.includes("javascript is disabled") ||
+      lowerHtml.includes("please enable javascript to view this page") ||
+      lowerHtml.includes("requires javascript to work")
+    ) {
+      return true;
+    }
+
+    // 3. Common SPA empty containers (React, Vue, Angular, Svelte)
+    const emptySpaContainers = [
+      /<div\s+id=["']root["'][^>]*>\s*<\/div>/i,
+      /<div\s+id=["']app["'][^>]*>\s*<\/div>/i,
+      /<div\s+id=["']__next["'][^>]*>\s*<\/div>/i,
+      /<app-root[^>]*>\s*<\/app-root>/i,
+      /<div\s+class=["'][^"']*spa-container[^"']*["'][^>]*>\s*<\/div>/i,
+    ];
+
+    for (const pattern of emptySpaContainers) {
+      if (pattern.test(html)) {
+        return true;
+      }
+    }
+
+    // 4. Low body text with high script density (SPA skeleton)
+    // Strip scripts and tags to estimate readable content
+    const textOnly = html
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
+      .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const scriptCount = (html.match(/<script\b/gi) || []).length;
+
+    // If less than 150 chars of text but 4+ scripts, it's almost certainly an SPA skeleton
+    if (textOnly.length < 150 && scriptCount >= 4) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Lazily initializes a single shared headless Chromium browser process
+   */
+  private static async getBrowser(): Promise<Browser> {
+    if (this.browserInstance && this.browserInstance.isConnected()) {
+      return this.browserInstance;
+    }
+
+    if (this.isLaunching) {
+      // Wait for existing launch to settle
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        if (this.browserInstance && this.browserInstance.isConnected()) {
+          return this.browserInstance;
+        }
+      }
+    }
+
+    this.isLaunching = true;
+    try {
+      this.browserInstance = await chromium.launch({
+        headless: true,
+        args: [
+          "--no-sandbox",
+          "--disable-setuid-sandbox",
+          "--disable-dev-shm-usage",
+          "--disable-accelerated-2d-canvas",
+          "--no-first-run",
+          "--no-zygote",
+          "--disable-gpu",
+          "--disable-blink-features=AutomationControlled",
+        ],
+      });
+      return this.browserInstance;
+    } finally {
+      this.isLaunching = false;
+    }
+  }
+
+  /**
+   * Renders a URL with Headless Chromium, executes JavaScript, intercepts JSON APIs,
+   * handles auto-scrolling for lazy images, and extracts the fully hydrated DOM.
+   */
+  public static async renderPage(
+    url: string,
+    options?: BrowserRenderOptions
+  ): Promise<BrowserRenderResult> {
+    const timeoutMs = options?.timeoutMs || 15000;
+    const browser = await this.getBrowser();
+
+    // Isolated browser context per page to prevent state leak
+    const context: BrowserContext = await browser.newContext({
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 1,
+      locale: "en-US",
+      timezoneId: "America/New_York",
+      extraHTTPHeaders: {
+        "Accept-Language": "en-US,en;q=0.9",
+        "Sec-Ch-Ua": '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"',
+        "Sec-Ch-Ua-Mobile": "?0",
+        "Sec-Ch-Ua-Platform": '"Windows"',
+      },
+    });
+
+    const interceptedJson: Array<{ url: string; data: any }> = [];
+    const page: Page = await context.newPage();
+
+    // Handle abort signal
+    if (options?.abortSignal) {
+      options.abortSignal.addEventListener("abort", () => {
+        context.close().catch(() => {});
+      });
+    }
+
+    try {
+      // 1. Anti-Bot Stealth Evasion Script
+      await page.addInitScript(() => {
+        // Mask webdriver
+        Object.defineProperty(navigator, "webdriver", {
+          get: () => undefined,
+        });
+
+        // Add chrome runtime mock
+        (window as any).chrome = {
+          runtime: {},
+          loadTimes: () => {},
+          csi: () => {},
+          app: {},
+        };
+
+        // Mock plugins & languages
+        Object.defineProperty(navigator, "plugins", {
+          get: () => [1, 2, 3, 4, 5],
+        });
+        Object.defineProperty(navigator, "languages", {
+          get: () => ["en-US", "en"],
+        });
+      });
+
+      // 2. Network Interception: Capture internal JSON APIs
+      const targetDomain = new URL(url).hostname.replace(/^www\./, "");
+      page.on("response", async (response) => {
+        try {
+          const contentType = response.headers()["content-type"] || "";
+          const responseUrl = response.url();
+
+          // Only listen to same domain or api subdomains with JSON payloads
+          if (
+            contentType.includes("application/json") &&
+            responseUrl.includes(targetDomain) &&
+            response.status() === 200
+          ) {
+            const text = await response.text();
+            if (text && text.length < 500000) {
+              // Cap at 500KB per response
+              const json = JSON.parse(text);
+              interceptedJson.push({ url: responseUrl, data: json });
+            }
+          }
+        } catch {
+          // Ignore parse errors on telemetry or non-JSON responses
+        }
+      });
+
+      // 3. Navigation with DOM Content Loaded
+      const response = await page.goto(url, {
+        waitUntil: "domcontentloaded",
+        timeout: timeoutMs,
+      });
+
+      const statusCode = response ? response.status() : 200;
+
+      // 4. Short hydration wait for client-side frameworks (up to 2500ms max)
+      await page
+        .waitForLoadState("networkidle", { timeout: 3000 })
+        .catch(() => {});
+
+      // 5. Human Emulation: Auto-scroll to trigger lazy loading and infinite scroll
+      if (options?.autoScroll !== false) {
+        await page
+          .evaluate(async () => {
+            await new Promise<void>((resolve) => {
+              let totalDistance = 0;
+              let lastScrollHeight = document.body.scrollHeight;
+              let stagnantCount = 0;
+              const distance = 400;
+
+              const timer = setInterval(() => {
+                const currentHeight = document.body.scrollHeight;
+                window.scrollBy(0, distance);
+                totalDistance += distance;
+
+                if (currentHeight === lastScrollHeight) {
+                  stagnantCount++;
+                } else {
+                  stagnantCount = 0;
+                  lastScrollHeight = currentHeight;
+                }
+
+                // Stop if no new content loaded after 3 iterations or reached max depth (4000px)
+                if (stagnantCount >= 3 || totalDistance >= Math.min(currentHeight, 4000)) {
+                  clearInterval(timer);
+                  window.scrollTo(0, 0);
+                  resolve();
+                }
+              }, 80);
+
+              // Hard safety cutoff
+              setTimeout(() => {
+                clearInterval(timer);
+                window.scrollTo(0, 0);
+                resolve();
+              }, 2500);
+            });
+          })
+          .catch(() => {});
+      }
+
+      // 6. Safe Expandable Content: Open <details> tags (FAQs / Accordions)
+      await page
+        .evaluate(() => {
+          document.querySelectorAll("details").forEach((el) => {
+            try {
+              el.open = true;
+            } catch {}
+          });
+        })
+        .catch(() => {});
+
+      // 7. Normalize lazy-loaded image attributes in DOM
+      await page
+        .evaluate(() => {
+          const images = document.querySelectorAll("img");
+          images.forEach((img) => {
+            const lazySrc =
+              img.getAttribute("data-src") ||
+              img.getAttribute("data-original") ||
+              img.getAttribute("data-lazy-src") ||
+              img.getAttribute("data-srcset");
+            if (lazySrc && (!img.getAttribute("src") || img.getAttribute("src")?.startsWith("data:"))) {
+              img.setAttribute("src", lazySrc.split(" ")[0]);
+            }
+          });
+        })
+        .catch(() => {});
+
+      // 8. Extract hydrated DOM content & detect access restrictions
+      const html = await page.content();
+      const finalUrl = page.url();
+      const title = await page.title();
+      const lowerTitle = (title || "").toLowerCase();
+      const isAccessRestricted =
+        statusCode === 403 ||
+        lowerTitle.includes("just a moment...") ||
+        lowerTitle.includes("attention required") ||
+        lowerTitle.includes("access denied") ||
+        lowerTitle.includes("cloudflare") && lowerTitle.includes("challenge");
+
+      return {
+        html,
+        interceptedJson,
+        finalUrl,
+        title,
+        statusCode: isAccessRestricted ? 403 : statusCode,
+        renderedWithBrowser: true,
+      };
+    } finally {
+      await context.close().catch(() => {});
+    }
+  }
+
+  /**
+   * Safely closes the shared browser instance on process termination
+   */
+  public static async close(): Promise<void> {
+    if (this.browserInstance) {
+      await this.browserInstance.close().catch(() => {});
+      this.browserInstance = null;
+    }
+  }
+}

@@ -3,8 +3,68 @@ import { CrawlerService } from "@/services/crawler.service";
 import { ApiKeyService } from "@/services/api-key.service";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
 import { ApiPermission } from "@/types/permissions";
+import { UrlNormalizerService } from "@/services/crawler/url-normalizer.service";
+import { CrawlJobService } from "@/services/crawler/crawl-job.service";
 
 export const dynamic = "force-dynamic";
+
+const DEFAULT_SCOPES: ApiPermission[] = [
+  "generic.read",
+  "website.read",
+  "pages.read",
+  "content.read",
+  "design.read",
+  "seo.read",
+  "media.read",
+  "technology.read",
+  "navigation.read",
+  "responsive.read",
+  "components.read",
+  "knowledge.read",
+  "qna.use",
+  "website.ai.ask",
+];
+
+async function handleApiKeyGeneration(
+  crawlResult: any,
+  effectiveUserId: string,
+  apiName?: string
+): Promise<{ apiKeyResult: any; warning: string | null }> {
+  try {
+    const keyResult = await ApiKeyService.createKey(effectiveUserId, {
+      name: apiName || `${crawlResult.snapshot.domain} Snapshot API`,
+      description: `Temporary Website Intelligence API for ${crawlResult.snapshot.domain}`,
+      type: "generic",
+      permissions: DEFAULT_SCOPES,
+      websiteId: crawlResult.snapshot.websiteId,
+      snapshotId: crawlResult.snapshot.id,
+    });
+
+    if (keyResult?.apiKey?.id) {
+      crawlResult.snapshot.apiId = keyResult.apiKey.id;
+      await SnapshotDataService.updateSnapshot(crawlResult.snapshot.id, {
+        apiId: keyResult.apiKey.id,
+      });
+    }
+
+    return { apiKeyResult: keyResult, warning: null };
+  } catch (keyErr: any) {
+    console.warn("[POST /api/websites/crawl] ApiKey creation warning:", keyErr);
+    const errMsg = keyErr?.message || "";
+    const isSlotLimit = errMsg.includes("SLOTS_FULL") || errMsg.includes("limit of 5");
+    const isCredentialsMissing = errMsg.includes("SERVER_CREDENTIALS_MISSING");
+    const isPermissionDenied = errMsg.includes("PERMISSION_DENIED") || errMsg.includes("insufficient permissions");
+
+    let warning = errMsg || "Could not generate temporary API key.";
+    if (isSlotLimit) {
+      warning = "You have reached your maximum limit of 5 active API slots. Revoke or delete an old key in the API Keys section to create a new one.";
+    } else if (isCredentialsMissing || isPermissionDenied) {
+      warning = "Website snapshot saved successfully! Automatic API key generation requires Firebase Admin Service Account credentials in server settings. You can create an API key manually in the API Keys section.";
+    }
+
+    return { apiKeyResult: null, warning };
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,68 +79,130 @@ export async function POST(request: NextRequest) {
     }
 
     const effectiveUserId = userId || "dev_user_local";
+    const wantsStream =
+      request.headers.get("accept")?.includes("text/event-stream") ||
+      request.nextUrl.searchParams.get("stream") === "true";
+
+    // ----------------------------------------------------
+    // REAL-TIME STREAMING PIPELINE (Server-Sent Events)
+    // ----------------------------------------------------
+    if (wantsStream) {
+      const responseStream = new TransformStream();
+      const writer = responseStream.writable.getWriter();
+      const encoder = new TextEncoder();
+
+      const sendEvent = async (data: any) => {
+        try {
+          await writer.write(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
+        } catch {
+          // Stream might have closed by client
+        }
+      };
+
+      (async () => {
+        try {
+          // Check for existing active crawl
+          const targetDomain = UrlNormalizerService.extractDomain(url) || url;
+          const existingJob = CrawlJobService.getActiveJobForUrl(effectiveUserId, targetDomain);
+
+          if (existingJob) {
+            await sendEvent({
+              type: "crawl_already_running",
+              crawlJobId: existingJob.jobId,
+              message: "A crawl is already running for this domain. Resuming live tracking...",
+              progressEvent: existingJob.progressEvent,
+            });
+          }
+
+          const crawlResult = await CrawlerService.crawlWebsite(url, effectiveUserId, maxPages || 5, {
+            onProgress: async (progressEvent) => {
+              await sendEvent(progressEvent);
+            },
+          });
+
+          let generatedKeyResult = null;
+          let keyWarning: string | null = null;
+
+          if (generateApiKey) {
+            const keyRes = await handleApiKeyGeneration(crawlResult, effectiveUserId, apiName);
+            generatedKeyResult = keyRes.apiKeyResult;
+            keyWarning = keyRes.warning;
+          }
+
+          const pagesSummary = crawlResult.pages.map((p) => ({
+            pageId: p.pageId,
+            url: p.url,
+            title: p.title,
+            pageType: p.pageType,
+            httpStatus: p.httpStatus,
+            crawlState: p.crawlState,
+            headingsCount: p.content?.headings?.length || 0,
+            paragraphsCount: p.content?.paragraphs?.length || 0,
+            linksCount: p.content?.links?.length || 0,
+          }));
+
+          const finalPayload = {
+            snapshot: crawlResult.snapshot,
+            pageCount: crawlResult.pages.length,
+            pages: pagesSummary,
+            apiKey: generatedKeyResult?.apiKey || null,
+            rawSecret: generatedKeyResult?.rawSecret || null,
+            warning: keyWarning,
+            qualityReport: crawlResult.snapshot.qualityReport,
+            analysisReport: crawlResult.snapshot.analysisReport,
+            sitemapsDiscovered: crawlResult.snapshot.sitemapsDiscovered,
+          };
+
+          await sendEvent({
+            type: "crawl_completed",
+            crawlJobId: crawlResult.snapshot.crawlJobId,
+            targetUrl: url,
+            domain: crawlResult.snapshot.domain,
+            status: "completed",
+            currentStage: "Website intelligence snapshot generated successfully!",
+            stageName: "completed",
+            overallProgress: 100,
+            analysis: crawlResult.snapshot.analysisReport,
+            updatedAt: Date.now(),
+            data: finalPayload,
+          });
+        } catch (crawlErr: any) {
+          console.error("[SSE crawl error]:", crawlErr);
+          await sendEvent({
+            type: "crawl_failed",
+            status: "failed",
+            stageName: "failed",
+            currentStage: "Error: " + (crawlErr.message || "Crawl failed"),
+            error: crawlErr.message || "Failed to analyze and crawl website.",
+            updatedAt: Date.now(),
+          });
+        } finally {
+          try {
+            await writer.close();
+          } catch {}
+        }
+      })();
+
+      return new Response(responseStream.readable, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "Connection": "keep-alive",
+        },
+      });
+    }
+
+    // ----------------------------------------------------
+    // STANDARD SYNCHRONOUS FLOW (Backward Compatibility)
+    // ----------------------------------------------------
     const crawlResult = await CrawlerService.crawlWebsite(url, effectiveUserId, maxPages || 5);
 
     let generatedKeyResult = null;
+    let keyWarning: string | null = null;
     if (generateApiKey) {
-      const defaultScopes: ApiPermission[] = [
-        "generic.read",
-        "website.read",
-        "pages.read",
-        "content.read",
-        "design.read",
-        "seo.read",
-        "media.read",
-        "technology.read",
-        "navigation.read",
-        "responsive.read",
-        "components.read",
-        "knowledge.read",
-        "qna.use",
-        "website.ai.ask",
-      ];
-
-      try {
-        generatedKeyResult = await ApiKeyService.createKey(effectiveUserId, {
-          name: apiName || `${crawlResult.snapshot.domain} Snapshot API`,
-          description: `Temporary Website Intelligence API for ${crawlResult.snapshot.domain}`,
-          type: "generic",
-          permissions: defaultScopes,
-          websiteId: crawlResult.snapshot.websiteId,
-          snapshotId: crawlResult.snapshot.id,
-        });
-
-        if (generatedKeyResult?.apiKey?.id) {
-          crawlResult.snapshot.apiId = generatedKeyResult.apiKey.id;
-          await SnapshotDataService.updateSnapshot(crawlResult.snapshot.id, {
-            apiId: generatedKeyResult.apiKey.id,
-          });
-        }
-      } catch (keyErr: any) {
-        console.warn("[POST /api/websites/crawl] ApiKey creation warning:", keyErr);
-        const errMsg = keyErr?.message || "";
-        const isSlotLimit = errMsg.includes("SLOTS_FULL") || errMsg.includes("limit of 5");
-        const isCredentialsMissing = errMsg.includes("SERVER_CREDENTIALS_MISSING");
-        const isPermissionDenied = errMsg.includes("PERMISSION_DENIED") || errMsg.includes("insufficient permissions");
-
-        let warning = errMsg || "Could not generate temporary API key.";
-        if (isSlotLimit) {
-          warning = "You have reached your maximum limit of 5 active API slots. Revoke or delete an old key in the API Keys section to create a new one.";
-        } else if (isCredentialsMissing || isPermissionDenied) {
-          warning = "Website snapshot saved successfully! Automatic API key generation requires Firebase Admin Service Account credentials (FIREBASE_ADMIN_PRIVATE_KEY) in server settings. You can create an API key manually in the API Keys section.";
-        }
-
-        return NextResponse.json({
-          success: true,
-          data: {
-            snapshot: crawlResult.snapshot,
-            pageCount: crawlResult.pages.length,
-            apiKey: null,
-            rawSecret: null,
-            warning,
-          },
-        });
-      }
+      const keyRes = await handleApiKeyGeneration(crawlResult, effectiveUserId, apiName);
+      generatedKeyResult = keyRes.apiKeyResult;
+      keyWarning = keyRes.warning;
     }
 
     const pagesSummary = crawlResult.pages.map((p) => ({
@@ -103,7 +225,9 @@ export async function POST(request: NextRequest) {
         pages: pagesSummary,
         apiKey: generatedKeyResult?.apiKey || null,
         rawSecret: generatedKeyResult?.rawSecret || null,
+        warning: keyWarning,
         qualityReport: crawlResult.snapshot.qualityReport,
+        analysisReport: crawlResult.snapshot.analysisReport,
         sitemapsDiscovered: crawlResult.snapshot.sitemapsDiscovered,
       },
     });

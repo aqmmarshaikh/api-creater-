@@ -18,6 +18,8 @@ export type PageCrawlState =
   | "TIMEOUT"
   | "DNS_ERROR"
   | "ROBOTS_BLOCKED"
+  | "ACCESS_RESTRICTED"
+  | "CHALLENGE_BLOCKED"
   | "REDIRECT_LOOP"
   | "CONTENT_TOO_LARGE"
   | "FAILED"
@@ -160,6 +162,13 @@ export interface WebsiteSnapshotRecord {
   };
   sitemapsDiscovered?: string[];
   qualityReport?: CrawlQualityReport;
+  analysisReport?: CategoryAnalysisReport;
+  engineStats?: {
+    staticPages: number;
+    browserRenderedPages: number;
+    networkResponsesCaptured: number;
+    lazyContentDetected: boolean;
+  };
   linkGraph?: LinkGraphData;
   contactInfo?: PublicContactInfo;
   metadata?: Record<string, unknown>;
@@ -268,6 +277,95 @@ export interface PageSnapshotRecord {
     mobileDifferences?: string[];
   };
 
+  renderedWithBrowser?: boolean;
+  interceptedJson?: Array<{ url: string; data: any }>;
   provenance?: DataProvenance;
   createdAt: number | string | Date;
+}
+
+// ----------------------------------------------------
+// Real-time Crawl Progress & Deterministic Analysis Types
+// ----------------------------------------------------
+
+export interface CategoryScoreDetail {
+  score: number | null; // 0-100, or null if not applicable (e.g. no images found)
+  passedChecks: number;
+  totalChecks: number;
+  label: string;
+  isApplicable: boolean;
+  checksPassed: string[];
+  checksFailed: string[];
+  summaryNote?: string;
+}
+
+export interface CategoryAnalysisReport {
+  seo: CategoryScoreDetail;
+  headings: CategoryScoreDetail;
+  content: CategoryScoreDetail;
+  links: CategoryScoreDetail;
+  images: CategoryScoreDetail;
+  metadata: CategoryScoreDetail;
+  technical: CategoryScoreDetail;
+}
+
+export type CrawlStage =
+  | "initializing"
+  | "robots_and_sitemap"
+  | "queue_seeded"
+  | "fetching_page"
+  | "extracting_data"
+  | "evaluating_categories"
+  | "persisting_snapshot"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface CrawlProgressEvent {
+  type: "crawl_progress" | "crawl_completed" | "crawl_failed" | "crawl_cancelled";
+  crawlJobId: string;
+  targetUrl: string;
+  domain: string;
+  status: "queued" | "crawling" | "completed" | "failed" | "cancelled";
+  currentStage: string;
+  stageName: CrawlStage;
+  currentUrl: string | null;
+  pagesDiscovered: number;
+  pagesQueued: number;
+  pagesProcessed: number;
+  pagesSuccessful: number;
+  pagesFailed: number;
+  overallProgress: number; // 0 to 100
+  analysis: CategoryAnalysisReport;
+  engineStats?: {
+    staticPages: number;
+    browserRenderedPages: number;
+    networkResponsesCaptured: number;
+    lazyContentDetected: boolean;
+    currentEngine: "fast_static" | "hybrid_browser";
+  };
+  updatedAt: number;
+  error?: string;
+  finalData?: {
+    snapshotId: string;
+    websiteId: string;
+    domain: string;
+    pageCount: number;
+    rawSecret?: string | null;
+    apiId?: string | null;
+    warning?: string | null;
+  };
+}
+
+export interface CrawlJobRecord {
+  jobId: string;
+  userId: string;
+  targetUrl: string;
+  domain: string;
+  maxPages: number;
+  status: "queued" | "crawling" | "completed" | "failed" | "cancelled";
+  progressEvent: CrawlProgressEvent;
+  createdAt: number;
+  updatedAt: number;
+  completedAt?: number;
+  error?: string;
 }

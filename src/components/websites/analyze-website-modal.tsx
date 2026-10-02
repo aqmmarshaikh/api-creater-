@@ -1,15 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/components/ui/toast";
-import { Globe, Key, CheckCircle2, Copy, Play, ArrowRight, ShieldCheck, Sparkles, Loader2 } from "lucide-react";
+import { Globe, Key, CheckCircle2, Copy, Play, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { TerminalLoader } from "@/components/ui/terminal-loader";
+import { CrawlProgressEvent } from "@/types/snapshot";
+import { CrawlProgressView } from "./crawl-progress-view";
 
 interface AnalyzeWebsiteModalProps {
   open: boolean;
@@ -25,9 +26,27 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
   const [generateKey, setGenerateKey] = useState(true);
   const [maxPages, setMaxPages] = useState(5);
   const [loading, setLoading] = useState(false);
-  const [progressStep, setProgressStep] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [crawlEvent, setCrawlEvent] = useState<CrawlProgressEvent | null>(null);
   const [createdResult, setCreatedResult] = useState<any>(null);
   const [copied, setCopied] = useState(false);
+
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const handleCancelCrawl = async () => {
+    if (abortControllerRef.current) {
+      setCancelling(true);
+      abortControllerRef.current.abort();
+      if (crawlEvent?.crawlJobId) {
+        try {
+          await fetch(`/api/websites/crawl/${crawlEvent.crawlJobId}`, { method: "DELETE" });
+        } catch {}
+      }
+      setCancelling(false);
+      setLoading(false);
+      error("Crawl operation cancelled by user.");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,35 +54,115 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
 
     setLoading(true);
     setCreatedResult(null);
-    setProgressStep("Connecting to target & crawling pages...");
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const domainName = (url.startsWith("http") ? url : `https://${url}`).replace(/^https?:\/\//, "").split("/")[0];
+
+    // Initial placeholder event
+    const initialEvent: CrawlProgressEvent = {
+      type: "crawl_progress",
+      crawlJobId: "init",
+      targetUrl: url.trim(),
+      domain: domainName,
+      status: "crawling",
+      currentStage: "Connecting to target & initiating crawl...",
+      stageName: "initializing",
+      currentUrl: url.trim(),
+      pagesDiscovered: 1,
+      pagesQueued: 1,
+      pagesProcessed: 0,
+      pagesSuccessful: 0,
+      pagesFailed: 0,
+      overallProgress: 3,
+      analysis: {
+        seo: { score: null, passedChecks: 0, totalChecks: 0, label: "SEO", isApplicable: true, checksPassed: [], checksFailed: [] },
+        headings: { score: null, passedChecks: 0, totalChecks: 0, label: "Headings", isApplicable: true, checksPassed: [], checksFailed: [] },
+        content: { score: null, passedChecks: 0, totalChecks: 0, label: "Content", isApplicable: true, checksPassed: [], checksFailed: [] },
+        links: { score: null, passedChecks: 0, totalChecks: 0, label: "Links", isApplicable: true, checksPassed: [], checksFailed: [] },
+        images: { score: null, passedChecks: 0, totalChecks: 0, label: "Images", isApplicable: false, checksPassed: [], checksFailed: [] },
+        metadata: { score: null, passedChecks: 0, totalChecks: 0, label: "Metadata", isApplicable: true, checksPassed: [], checksFailed: [] },
+        technical: { score: null, passedChecks: 0, totalChecks: 0, label: "Technical", isApplicable: true, checksPassed: [], checksFailed: [] },
+      },
+      updatedAt: Date.now(),
+    };
+
+    setCrawlEvent(initialEvent);
 
     try {
-      const res = await fetch("/api/websites/crawl", {
+      const res = await fetch("/api/websites/crawl?stream=true", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "text/event-stream",
+        },
         body: JSON.stringify({
           url: url.trim(),
           userId: user?.uid || "dev_local_user",
           maxPages,
           generateApiKey: generateKey,
-          apiName: `${new URL(url.startsWith("http") ? url : `https://${url}`).hostname.replace(/^www\./, "")} API`,
+          apiName: `${domainName.replace(/^www\./, "")} API`,
         }),
+        signal: controller.signal,
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to analyze website");
+      if (!res.ok) {
+        const errorJson = await res.json().catch(() => null);
+        throw new Error(errorJson?.error || `HTTP ${res.status}: Failed to initiate crawl`);
       }
 
-      setProgressStep("Finalizing snapshot & Gemini AI analysis...");
-      setCreatedResult(data.data);
-      success("Website crawled and snapshot generated successfully!");
-      onSuccess(data.data.snapshot);
+      if (!res.body) {
+        throw new Error("No response stream available.");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith("data:")) {
+            try {
+              const eventData: CrawlProgressEvent & { data?: any } = JSON.parse(trimmed.slice(5).trim());
+              setCrawlEvent(eventData);
+
+              if (eventData.type === "crawl_completed" && eventData.data) {
+                setCreatedResult(eventData.data);
+                success("Website crawled and snapshot generated successfully!");
+                onSuccess(eventData.data.snapshot);
+              } else if (eventData.type === "crawl_failed") {
+                throw new Error(eventData.error || "Crawl operation failed.");
+              } else if (eventData.type === "crawl_cancelled") {
+                error("Crawl operation was cancelled.");
+                setLoading(false);
+                return;
+              }
+            } catch (parseErr: any) {
+              if (parseErr.message !== "Unexpected end of JSON input") {
+                console.warn("[SSE Parse warning]:", parseErr);
+              }
+            }
+          }
+        }
+      }
     } catch (err: any) {
-      error(err.message || "Failed to crawl website.");
-      setProgressStep(null);
+      if (err.name === "AbortError") {
+        error("Crawl request cancelled.");
+      } else {
+        error(err.message || "Failed to crawl website.");
+      }
     } finally {
       setLoading(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -79,7 +178,7 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
     if (loading) return;
     setUrl("");
     setCreatedResult(null);
-    setProgressStep(null);
+    setCrawlEvent(null);
     onClose();
   };
 
@@ -92,98 +191,108 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
           Analyze Public Website
         </DialogTitle>
         <DialogDescription>
-          Enter a public website URL to crawl discoverable pages, extract design tokens, headings, SVGs, SEO, and create a temporary API.
+          Enter a public website URL to run deep multi-layer crawling, extract verified design tokens, headings, SEO, and create a temporary API.
         </DialogDescription>
       </DialogHeader>
 
       {!createdResult ? (
         <form onSubmit={handleSubmit} className="space-y-4 my-2">
-          <div>
-            <label className="text-xs font-semibold text-foreground mb-1.5 block">
-              Website URL <span className="text-destructive">*</span>
-            </label>
-            <Input
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="e.g. https://stripe.com, https://tailwindcss.com, or example.com"
-              disabled={loading}
-              autoFocus
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-foreground mb-1.5 block">Max Crawl Pages</label>
-              <select
-                value={maxPages}
-                onChange={(e) => setMaxPages(Number(e.target.value))}
-                disabled={loading}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
-              >
-                <option value={1}>1 Page (Root only)</option>
-                <option value={3}>3 Pages (Quick audit)</option>
-                <option value={5}>5 Pages (Standard)</option>
-                <option value={8}>8 Pages (Deep Intelligence)</option>
-                <option value={12}>12 Pages (Comprehensive)</option>
-              </select>
-            </div>
-
-            <div className="flex flex-col justify-end pb-1">
-              <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={generateKey}
-                  onChange={(e) => setGenerateKey(e.target.checked)}
+          {!loading ? (
+            <>
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1.5 block">
+                  Website URL <span className="text-destructive">*</span>
+                </label>
+                <Input
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="e.g. https://stripe.com, https://tailwindcss.com, or example.com"
                   disabled={loading}
-                  className="rounded border-border"
+                  autoFocus
                 />
-                <span>Generate Temporary API Key</span>
-              </label>
-            </div>
-          </div>
+              </div>
 
-          {loading && (
-            <div className="rounded-lg bg-black/40 border border-primary/20 p-3 space-y-2 flex flex-col items-center">
-              <TerminalLoader
-                message={progressStep || "Analyzing website..."}
-                title="AI Crawler"
-                size="sm"
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1.5 block">Max Crawl Pages</label>
+                  <select
+                    value={maxPages}
+                    onChange={(e) => setMaxPages(Number(e.target.value))}
+                    disabled={loading}
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
+                  >
+                    <option value={1}>1 Page (Root only)</option>
+                    <option value={3}>3 Pages (Quick audit)</option>
+                    <option value={5}>5 Pages (Standard)</option>
+                    <option value={8}>8 Pages (Deep Intelligence)</option>
+                    <option value={12}>12 Pages (Comprehensive)</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col justify-end pb-1">
+                  <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={generateKey}
+                      onChange={(e) => setGenerateKey(e.target.checked)}
+                      disabled={loading}
+                      className="rounded border-border"
+                    />
+                    <span>Generate Temporary API Key</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-secondary/30 border border-border/60 p-3 text-[11px] text-muted-foreground space-y-1">
+                <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Real-Time Quality & Grounding Security</span>
+                </div>
+                <p>
+                  Zero fake metrics. All progress and category scores are calculated deterministically from observable data. SSRF protections active.
+                </p>
+              </div>
+            </>
+          ) : (
+            /* LIVE PROGRESS VIEW */
+            crawlEvent && (
+              <CrawlProgressView
+                event={crawlEvent}
+                onCancel={handleCancelCrawl}
+                cancelling={cancelling}
               />
-              <p className="text-[11px] text-muted-foreground text-center">
-                Extracting DOM elements, computed styles, color palettes, and queuing Gemini AI analysis.
-              </p>
-            </div>
+            )
           )}
 
-          <div className="rounded-lg bg-secondary/30 border border-border/60 p-3 text-[11px] text-muted-foreground space-y-1">
-            <div className="flex items-center gap-1.5 font-semibold text-foreground">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <span>SSRF & Grounding Security</span>
-            </div>
-            <p>
-              Private IP ranges and localhost targets are automatically blocked. Crawler facts serve as the authoritative truth for design tokens.
-            </p>
-          </div>
-
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleModalClose} disabled={loading}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={loading} disabled={!url.trim()}>
-              <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-              Start Website Analysis
-            </Button>
+            {!loading && (
+              <>
+                <Button type="button" variant="outline" onClick={handleModalClose} disabled={loading}>
+                  Cancel
+                </Button>
+                <Button type="submit" loading={loading} disabled={!url.trim()}>
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                  Start Website Analysis
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </form>
       ) : (
-        <div className="space-y-4 my-2">
-          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-4 text-center space-y-1">
+        /* COMPLETED STATE */
+        <div className="space-y-4 my-2 max-h-[75vh] overflow-y-auto pr-1">
+          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-center space-y-1">
             <CheckCircle2 className="h-6 w-6 text-emerald-400 mx-auto" />
             <h3 className="text-sm font-semibold text-foreground">Website Snapshot Ready</h3>
             <p className="text-xs text-muted-foreground">
               Analyzed {createdResult.pageCount} page(s) from {createdResult.snapshot.domain}.
             </p>
           </div>
+
+          {/* FINAL CATEGORY ANALYSIS REPORT */}
+          {crawlEvent && (
+            <CrawlProgressView event={crawlEvent} />
+          )}
 
           {/* Crawled Pages Summary List */}
           {createdResult.pages && createdResult.pages.length > 0 && (
@@ -194,7 +303,7 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
                   Crawled Pages ({createdResult.pages.length})
                 </span>
                 <span className="text-[10px] text-muted-foreground">
-                  Status: {createdResult.snapshot.crawlCoverage?.completionStatus || "completed"}
+                  Status: {createdResult.snapshot.status || "completed"}
                 </span>
               </div>
               <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
@@ -260,11 +369,6 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
                 <span>⚠️ API Key Notice</span>
               </div>
               <p>{createdResult.warning}</p>
-              {(createdResult.warning.toLowerCase().includes("slot") || createdResult.warning.toLowerCase().includes("limit")) && (
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  You have reached your 5 active API key slots limit. Delete or revoke an old key in the API Keys section to create a new one.
-                </p>
-              )}
             </div>
           ) : null}
 
@@ -274,7 +378,7 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
             <div className="text-muted-foreground">Detected Tech: <span className="text-foreground">{createdResult.snapshot.technologies?.map((t: any) => t.name).join(", ") || "Modern Web"}</span></div>
           </div>
 
-          <DialogFooter className="gap-2">
+          <DialogFooter className="gap-2 pt-2">
             {createdResult.apiKey?.id && (
               <Link
                 href={`/dashboard/apis/${createdResult.apiKey.id}${createdResult.rawSecret ? `?key=${encodeURIComponent(createdResult.rawSecret)}` : ""}`}

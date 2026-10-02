@@ -7,6 +7,8 @@ import {
   LinkGraphNode,
   LinkGraphEdge,
   TechnologyEvidence,
+  CrawlProgressEvent,
+  CrawlStage,
 } from "@/types/snapshot";
 import { SnapshotDataService } from "./snapshot-data.service";
 import { AiAnalysisService } from "./ai-analysis.service";
@@ -23,6 +25,9 @@ import { TechDetectorService } from "./crawler/tech-detector.service";
 import { SpaHydrationExtractorService } from "./crawler/spa-hydration-extractor.service";
 import { PageClassifierService } from "./crawler/page-classifier.service";
 import { CrawlQueueService } from "./crawler/crawl-queue.service";
+import { CategoryScorerService } from "./crawler/category-scorer.service";
+import { CrawlJobService } from "./crawler/crawl-job.service";
+import { BrowserRendererService } from "./crawler/browser-renderer.service";
 
 export interface CrawlResult {
   snapshot: WebsiteSnapshotRecord;
@@ -178,24 +183,126 @@ export class CrawlerService {
   public static async crawlWebsite(
     targetUrl: string,
     userId: string,
-    maxPagesToCrawl: number = 8
+    maxPagesToCrawl: number = 8,
+    options?: {
+      crawlJobId?: string;
+      onProgress?: (event: CrawlProgressEvent) => void | Promise<void>;
+      abortSignal?: AbortSignal;
+    }
   ): Promise<CrawlResult> {
     const crawlStartTime = Date.now();
-    const crawlJobId = `job_${generateSecureToken(16)}`;
+    const crawlJobId = options?.crawlJobId || `job_${generateSecureToken(16)}`;
+
+    let pagesAttempted = 0;
+    let pagesSuccessful = 0;
+    let pagesFailed = 0;
+    let staticPageCount = 0;
+    let browserPageCount = 0;
+    let networkJsonCount = 0;
+    let lazyContentDetected = false;
+    let currentEngineName: "fast_static" | "hybrid_browser" = "fast_static";
+    const pages: PageSnapshotRecord[] = [];
+    const warnings: string[] = [];
+
+    // Helper for deterministic progress emission
+    const emitProgress = async (
+      stageName: CrawlStage,
+      currentStage: string,
+      currentUrl: string | null = null,
+      totalDiscoveredCount: number = 0,
+      queueSize: number = 0,
+      customOverall?: number
+    ) => {
+      const analysis = CategoryScorerService.calculateReport(pages, pagesAttempted);
+      let overall = 0;
+      if (stageName === "initializing") overall = 3;
+      else if (stageName === "robots_and_sitemap") overall = 8;
+      else if (stageName === "queue_seeded") overall = 12;
+      else if (stageName === "persisting_snapshot") overall = 96;
+      else if (stageName === "completed") overall = 100;
+      else {
+        const targetDenominator = Math.max(1, Math.min(totalDiscoveredCount || maxPagesToCrawl, maxPagesToCrawl));
+        overall = Math.min(94, 12 + Math.round((pages.length / targetDenominator) * 82));
+      }
+
+      if (customOverall !== undefined) {
+        overall = customOverall;
+      }
+
+      const event: CrawlProgressEvent = {
+        type: stageName === "completed" ? "crawl_completed" : stageName === "failed" ? "crawl_failed" : stageName === "cancelled" ? "crawl_cancelled" : "crawl_progress",
+        crawlJobId,
+        targetUrl,
+        domain: UrlNormalizerService.extractDomain(targetUrl) || targetUrl,
+        status: stageName === "completed" ? "completed" : stageName === "failed" ? "failed" : stageName === "cancelled" ? "cancelled" : "crawling",
+        currentStage,
+        stageName,
+        currentUrl,
+        pagesDiscovered: totalDiscoveredCount,
+        pagesQueued: queueSize,
+        pagesProcessed: pages.length,
+        pagesSuccessful,
+        pagesFailed,
+        overallProgress: overall,
+        analysis,
+        engineStats: {
+          staticPages: staticPageCount,
+          browserRenderedPages: browserPageCount,
+          networkResponsesCaptured: networkJsonCount,
+          lazyContentDetected,
+          currentEngine: currentEngineName,
+        },
+        updatedAt: Date.now(),
+      };
+
+      CrawlJobService.updateProgress(crawlJobId, event);
+      if (options?.onProgress) {
+        try {
+          await options.onProgress(event);
+        } catch (e) {
+          console.warn("[CrawlerService] onProgress error:", e);
+        }
+      }
+    };
+
+    // Initial Registration
+    const domain = UrlNormalizerService.extractDomain(targetUrl);
+    const initialReport = CategoryScorerService.calculateReport([], 0);
+    CrawlJobService.registerJob(crawlJobId, userId, targetUrl, domain, maxPagesToCrawl, {
+      type: "crawl_progress",
+      crawlJobId,
+      targetUrl,
+      domain,
+      status: "crawling",
+      currentStage: "Initializing security checks and SSRF validation...",
+      stageName: "initializing",
+      currentUrl: targetUrl,
+      pagesDiscovered: 1,
+      pagesQueued: 1,
+      pagesProcessed: 0,
+      pagesSuccessful: 0,
+      pagesFailed: 0,
+      overallProgress: 2,
+      analysis: initialReport,
+      updatedAt: Date.now(),
+    });
+
+    await emitProgress("initializing", "Validating URL syntax & SSRF safety...", targetUrl, 1, 1, 3);
 
     // 1. SSRF and Protocol Validation
     const ssrfResult = await SsrfGuardService.validateUrl(targetUrl);
     if (!ssrfResult.valid || !ssrfResult.normalizedUrl) {
+      await emitProgress("failed", ssrfResult.error || "Invalid website URL", targetUrl, 0, 0, 0);
       throw new Error(ssrfResult.error || "Invalid website URL");
     }
 
     const rootUrl = ssrfResult.normalizedUrl;
-    const domain = UrlNormalizerService.extractDomain(rootUrl);
 
     const snapshotId = `snap_${generateSecureToken(16)}`;
     const websiteId = `site_${generateSecureToken(12)}`;
 
     // 2. Discover Robots.txt and XML Sitemaps
+    await emitProgress("robots_and_sitemap", "Fetching robots.txt & discovering XML sitemaps...", rootUrl, 1, 1, 7);
     const robotsData = await RobotsSitemapService.fetchRobotsTxt(rootUrl);
     const discoveredSitemapUrls = await RobotsSitemapService.discoverSitemapUrls(rootUrl, robotsData.sitemaps, 150);
 
@@ -213,12 +320,15 @@ export class CrawlerService {
       }
     }
 
-    let pagesAttempted = 0;
-    let pagesSuccessful = 0;
-    let pagesFailed = 0;
-    const warnings: string[] = [];
+    await emitProgress(
+      "queue_seeded",
+      `Queue initialized with ${crawlQueue.size} candidate page(s) (${discoveredSitemapUrls.length} from sitemap)`,
+      rootUrl,
+      crawlQueue.totalDiscovered,
+      crawlQueue.size,
+      12
+    );
 
-    const pages: PageSnapshotRecord[] = [];
     const aggregatedColors = new Set<string>();
     const aggregatedFonts = new Set<string>();
     const aggregatedTechs: Map<string, TechnologyEvidence> = new Map();
@@ -231,6 +341,13 @@ export class CrawlerService {
 
     // 4. Crawl Loop with Controlled Priority Budget
     while (crawlQueue.size > 0 && pages.length < maxPagesToCrawl) {
+      // Check for user cancellation
+      if (options?.abortSignal?.aborted) {
+        warnings.push("Crawl aborted by user request.");
+        await emitProgress("cancelled", "Crawl cancelled by user.", null, crawlQueue.totalDiscovered, crawlQueue.size);
+        break;
+      }
+
       const nextItem = crawlQueue.dequeue();
       if (!nextItem) break;
 
@@ -238,6 +355,14 @@ export class CrawlerService {
       if (deduplicator.hasVisitedUrl(currentUrl)) continue;
       deduplicator.markUrlVisited(currentUrl);
       pagesAttempted++;
+
+      await emitProgress(
+        "fetching_page",
+        `Fetching page (${pages.length + 1}/${maxPagesToCrawl}): ${currentUrl}`,
+        currentUrl,
+        crawlQueue.totalDiscovered,
+        crawlQueue.size
+      );
 
       // Check robots.txt permissions
       const isAllowedByRobots = RobotsSitemapService.isUrlAllowed(currentUrl, robotsData);
@@ -255,6 +380,13 @@ export class CrawlerService {
           httpStatus: 403,
           createdAt: Date.now(),
         });
+        await emitProgress(
+          "evaluating_categories",
+          `Robots.txt restricted: ${currentUrl}`,
+          currentUrl,
+          crawlQueue.totalDiscovered,
+          crawlQueue.size
+        );
         continue;
       }
 
@@ -272,13 +404,58 @@ export class CrawlerService {
           pageType: "error",
           createdAt: Date.now(),
         });
+        await emitProgress(
+          "evaluating_categories",
+          `Fetch error (${fetchResult.errorState}) on ${currentUrl}`,
+          currentUrl,
+          crawlQueue.totalDiscovered,
+          crawlQueue.size
+        );
         continue;
       }
 
       pagesSuccessful++;
       totalLatency += fetchResult.timingMs;
 
-      const html = fetchResult.html;
+      let html = fetchResult.html;
+      let usedBrowser = false;
+      let interceptedJson: Array<{ url: string; data: any }> = [];
+
+      // Check if page requires dynamic JavaScript execution / SPA rendering
+      if (BrowserRendererService.shouldUseBrowser(html, fetchResult.status)) {
+        await emitProgress(
+          "fetching_page",
+          `Hydrating dynamic JavaScript & APIs via Headless Browser: ${currentUrl}`,
+          currentUrl,
+          crawlQueue.totalDiscovered,
+          crawlQueue.size
+        );
+
+        try {
+          const browserResult = await BrowserRendererService.renderPage(currentUrl, {
+            abortSignal: options?.abortSignal,
+            autoScroll: true,
+          });
+
+          if (browserResult.html && browserResult.html.length >= html.length) {
+            html = browserResult.html;
+            usedBrowser = true;
+            interceptedJson = browserResult.interceptedJson;
+            browserPageCount++;
+            currentEngineName = "hybrid_browser";
+            networkJsonCount += interceptedJson.length;
+            lazyContentDetected = true;
+          }
+        } catch (bErr) {
+          console.warn(`[CrawlerService] Headless browser fallback warning on ${currentUrl}:`, bErr);
+        }
+      }
+
+      if (!usedBrowser) {
+        staticPageCount++;
+        currentEngineName = "fast_static";
+      }
+
       const $ = cheerio.load(html);
 
       // Title & Description
@@ -314,6 +491,49 @@ export class CrawlerService {
         hydration.headings.slice(0, 10).forEach((h, i) => {
           content.headings.push({ level: 2, text: h, selector: `hydration:h_${i + 1}`, section: "hydration" });
         });
+      }
+
+      // Enrich structured data and key-values if public network JSON was intercepted
+      if (interceptedJson.length > 0) {
+        if (!content.keyValues) content.keyValues = [];
+        const seenKeys = new Set(content.keyValues.map((kv) => kv.key.toLowerCase()));
+
+        for (const item of interceptedJson) {
+          const rawData = item.data;
+          if (rawData && typeof rawData === "object") {
+            const candidateList = Array.isArray(rawData)
+              ? rawData
+              : rawData.items || rawData.products || rawData.data || rawData.posts || rawData.results;
+
+            if (Array.isArray(candidateList)) {
+              candidateList.slice(0, 20).forEach((record: any) => {
+                if (record && typeof record === "object") {
+                  const key = String(record.title || record.name || record.heading || record.id || "").trim();
+                  const val = String(record.description || record.summary || record.price || record.url || "Observed from public network API").trim();
+                  if (key && !seenKeys.has(key.toLowerCase())) {
+                    seenKeys.add(key.toLowerCase());
+                    content.keyValues!.push({
+                      key: key.slice(0, 100),
+                      value: val.slice(0, 250),
+                    });
+                  }
+                }
+              });
+            }
+          }
+        }
+      }
+
+      // Detect if page was blocked by challenge or access restrictions
+      const isChallengeBlocked =
+        fetchResult.status === 403 ||
+        html.toLowerCase().includes("just a moment...") ||
+        html.toLowerCase().includes("cf-browser-verification") ||
+        pageTitle.toLowerCase().includes("attention required") ||
+        pageTitle.toLowerCase().includes("access denied");
+
+      if (isChallengeBlocked) {
+        warnings.push(`Access restricted or challenge page detected on ${currentUrl}`);
       }
 
       // Deduplication Tier 2 (Canonical) & Tier 3 (Content Hash)
@@ -379,8 +599,8 @@ export class CrawlerService {
         description: pageDesc,
         pageType: classification.pageType,
         pageTypeConfidence: classification.confidence,
-        crawlState: "SUCCESS",
-        httpStatus: fetchResult.status,
+        crawlState: isChallengeBlocked ? "ACCESS_RESTRICTED" : "SUCCESS",
+        httpStatus: isChallengeBlocked ? 403 : fetchResult.status,
         contentType: fetchResult.headers.get("content-type") || "text/html",
         contentHash,
         redirectChain: fetchResult.redirectChain,
@@ -418,17 +638,36 @@ export class CrawlerService {
           footerItems: content.links.filter((l) => l.location === "footer").map((l) => ({ label: l.text, url: l.href })),
         },
         components: design.detectedComponents.map((c) => ({ name: c.name, type: c.type })),
+        renderedWithBrowser: usedBrowser,
+        interceptedJson: interceptedJson.length > 0 ? interceptedJson : undefined,
         provenance: {
           sourceUrl: currentUrl,
           extractedAt: Date.now(),
-          extractionMethod: hydration.hasHydrationState ? "spa_hydration" : "cheerio_dom",
+          extractionMethod: usedBrowser ? "rendered_dom" : hydration.hasHydrationState ? "spa_hydration" : "cheerio_dom",
           status: "observed",
         },
         createdAt: Date.now(),
       };
 
       pages.push(pageRecord);
+
+      await emitProgress(
+        "evaluating_categories",
+        `Analyzed page (${pages.length}/${maxPagesToCrawl}): ${pageTitle}`,
+        currentUrl,
+        crawlQueue.totalDiscovered,
+        crawlQueue.size
+      );
     }
+
+    await emitProgress(
+      "persisting_snapshot",
+      `Finalizing snapshot & generating analysis report (${pages.length} page(s))...`,
+      rootUrl,
+      crawlQueue.totalDiscovered,
+      0,
+      96
+    );
 
     // 8. Quality Report & Link Graph Assembly
     const crawlDurationMs = Date.now() - crawlStartTime;
@@ -508,6 +747,13 @@ export class CrawlerService {
         edges: linkEdges.slice(0, 60),
       },
       contactInfo: pages[0]?.content?.contactInfo,
+      analysisReport: CategoryScorerService.calculateReport(pages, pagesAttempted),
+      engineStats: {
+        staticPages: staticPageCount,
+        browserRenderedPages: browserPageCount,
+        networkResponsesCaptured: networkJsonCount,
+        lazyContentDetected,
+      },
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -519,6 +765,15 @@ export class CrawlerService {
     AiAnalysisService.startAnalysisJob(userId, websiteId, snapshot, pages).catch((err) => {
       console.warn("[CrawlerService] AI Analysis trigger warning:", err);
     });
+
+    await emitProgress(
+      "completed",
+      `Crawl completed successfully (${pagesSuccessful} pages analyzed, ${pagesFailed} failed)`,
+      rootUrl,
+      crawlQueue.totalDiscovered,
+      0,
+      100
+    );
 
     return { snapshot, pages };
   }
