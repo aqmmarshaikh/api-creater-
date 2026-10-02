@@ -19,7 +19,11 @@ import {
   Key,
 } from "lucide-react";
 
-export function GeminiAnalyticsDashboard() {
+export interface GeminiAnalyticsDashboardProps {
+  filterKeyLastFour?: string;
+}
+
+export function GeminiAnalyticsDashboard({ filterKeyLastFour }: GeminiAnalyticsDashboardProps = {}) {
   const { user } = useAuth();
   const [logs, setLogs] = useState<GeminiTelemetryRecord[]>([]);
   const [aggregates, setAggregates] = useState<TelemetryDailyAggregate[]>([]);
@@ -70,45 +74,54 @@ export function GeminiAnalyticsDashboard() {
     );
   }
 
-  // Calculate real metrics from aggregates + logs
-  const totalRequestsFromAggs = aggregates.reduce((acc, a) => acc + (a.totalRequests || 0), 0);
-  const totalRequests = totalRequestsFromAggs > 0 ? totalRequestsFromAggs : logs.length;
+  // Filter logs if a specific API Key is selected
+  const effectiveLogs =
+    filterKeyLastFour && filterKeyLastFour !== "all"
+      ? logs.filter((l) => l.apiKeyLastFour === filterKeyLastFour)
+      : logs;
 
-  const successfulRequestsFromAggs = aggregates.reduce((acc, a) => acc + (a.successful || 0), 0);
-  const successfulRequests = totalRequestsFromAggs > 0 ? successfulRequestsFromAggs : logs.filter((l) => l.success).length;
+  // Calculate real metrics from aggregates + logs
+  const totalRequests =
+    filterKeyLastFour && filterKeyLastFour !== "all"
+      ? effectiveLogs.length
+      : aggregates.reduce((acc, a) => acc + (a.totalRequests || 0), 0) || logs.length;
+
+  const successfulRequests =
+    filterKeyLastFour && filterKeyLastFour !== "all"
+      ? effectiveLogs.filter((l) => l.success).length
+      : aggregates.reduce((acc, a) => acc + (a.successful || 0), 0) || logs.filter((l) => l.success).length;
 
   const failedRequests = Math.max(0, totalRequests - successfulRequests);
   const successRate = totalRequests > 0 ? ((successfulRequests / totalRequests) * 100).toFixed(1) : "100.0";
 
-  const totalLatencyMs = aggregates.reduce((acc, a) => acc + (a.totalLatencyMs || 0), 0);
+  const totalLatencyMs = effectiveLogs.reduce((acc, l) => acc + (l.latencyMs || 0), 0);
   const avgLatencyMs =
-    totalRequests > 0
-      ? Math.round(
-          totalLatencyMs > 0
-            ? totalLatencyMs / totalRequests
-            : logs.reduce((acc, l) => acc + (l.latencyMs || 0), 0) / logs.length
-        )
+    effectiveLogs.length > 0
+      ? Math.round(totalLatencyMs / effectiveLogs.length)
       : 0;
 
-  const rateLimitEvents = aggregates.reduce((acc, a) => acc + (a.rateLimitEvents || 0), 0) || logs.filter((l) => l.statusCode === 429).length;
+  const rateLimitEvents =
+    filterKeyLastFour && filterKeyLastFour !== "all"
+      ? effectiveLogs.filter((l) => l.statusCode === 429).length
+      : aggregates.reduce((acc, a) => acc + (a.rateLimitEvents || 0), 0) || logs.filter((l) => l.statusCode === 429).length;
 
   // Model breakdown
   const modelMap: Record<string, number> = {};
-  logs.forEach((l) => {
+  effectiveLogs.forEach((l) => {
     const m = l.model || "gemini-1.5-flash";
     modelMap[m] = (modelMap[m] || 0) + 1;
   });
 
   // API Key usage breakdown
   const keyMap: Record<string, number> = {};
-  logs.forEach((l) => {
+  effectiveLogs.forEach((l) => {
     const k = l.apiKeyLastFour ? `TB_live_••••${l.apiKeyLastFour}` : "Direct Gateway";
     keyMap[k] = (keyMap[k] || 0) + 1;
   });
 
   // Error breakdown
   const errorMap: Record<string, number> = {};
-  logs.forEach((l) => {
+  effectiveLogs.forEach((l) => {
     if (l.errorCategory) {
       errorMap[l.errorCategory] = (errorMap[l.errorCategory] || 0) + 1;
     }
@@ -118,15 +131,22 @@ export function GeminiAnalyticsDashboard() {
     return (
       <Card className="bg-card/40 border-border/80">
         <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <Bot className="h-4 w-4 text-primary" />
-            Gemini Gateway Telemetry & Analytics
+          <CardTitle className="text-base flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <Bot className="h-4 w-4 text-primary" />
+              Gemini Gateway Telemetry & Analytics
+            </span>
+            {filterKeyLastFour && filterKeyLastFour !== "all" && (
+              <Badge variant="outline" className="font-mono text-xs text-primary border-primary/40">
+                Key: ••••{filterKeyLastFour}
+              </Badge>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent>
           <EmptyState
             icon={BarChart3}
-            title="No Gemini Gateway requests yet"
+            title={filterKeyLastFour && filterKeyLastFour !== "all" ? `No telemetry for key ••••${filterKeyLastFour}` : "No Gemini Gateway requests yet"}
             description="Send a POST request to /api/v1/ai/gemini with your TechyBoy API key to inspect live gateway telemetry and model analytics."
           />
         </CardContent>
@@ -287,7 +307,7 @@ export function GeminiAnalyticsDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40">
-                {logs.slice(0, 10).map((log) => (
+                {effectiveLogs.slice(0, 10).map((log) => (
                   <tr key={log.id || log.requestId} className="hover:bg-muted/20">
                     <td className="py-2 px-3 text-foreground font-semibold">/api/v1/ai/gemini</td>
                     <td className="py-2 px-3 text-primary">{log.model || "gemini-1.5-flash"}</td>

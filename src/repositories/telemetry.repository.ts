@@ -19,8 +19,23 @@ export class TelemetryRepository {
    * Logs sanitized metadata-only telemetry record into Firestore
    */
   static async logTelemetry(record: GeminiTelemetryRecord): Promise<void> {
-    if (!db) return;
     try {
+      if (typeof window === "undefined") {
+        const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+        if (hasAdminCredentials()) {
+          const adminDb = getAdminFirestore();
+          const admin = await import("firebase-admin");
+          const docId = record.id || `telem_${Math.random().toString(36).slice(2, 10)}`;
+          await adminDb.collection("telemetryLogs").doc(docId).set({
+            ...record,
+            id: docId,
+            timestamp: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          return;
+        }
+      }
+
+      if (!db) return;
       const ref = doc(collection(db, "telemetryLogs"));
       const payload = {
         ...record,
@@ -37,18 +52,43 @@ export class TelemetryRepository {
    * Atomically updates daily telemetry aggregate bucket for user
    */
   static async updateDailyAggregate(userId: string, record: GeminiTelemetryRecord): Promise<void> {
-    if (!db || !userId) return;
+    if (!userId) return;
     try {
-      const dateStr = new Date(record.startedAt).toISOString().split("T")[0]; // YYYY-MM-DD
+      const dateStr = new Date(record.startedAt || Date.now()).toISOString().split("T")[0]; // YYYY-MM-DD
       const docId = `${userId}_${dateStr}`;
-      const ref = doc(db, "telemetryAggregates", docId);
-
       const isSuccess = record.success;
       const isRateLimit = record.statusCode === 429;
-      const safeModel = (record.model || "gemini-1.5-flash").replace(/\./g, "_");
+      const safeModel = (record.model || "gemini-3.5-flash").replace(/\./g, "_");
       const safeStatus = `status_${record.statusCode}`;
       const safeError = record.errorCategory ? `err_${record.errorCategory}` : null;
 
+      if (typeof window === "undefined") {
+        const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
+        if (hasAdminCredentials()) {
+          const adminDb = getAdminFirestore();
+          const admin = await import("firebase-admin");
+          const updateData: Record<string, any> = {
+            userId,
+            date: dateStr,
+            totalRequests: admin.firestore.FieldValue.increment(1),
+            successful: admin.firestore.FieldValue.increment(isSuccess ? 1 : 0),
+            failed: admin.firestore.FieldValue.increment(isSuccess ? 0 : 1),
+            totalLatencyMs: admin.firestore.FieldValue.increment(record.latencyMs || 0),
+            rateLimitEvents: admin.firestore.FieldValue.increment(isRateLimit ? 1 : 0),
+            [`modelCounts.${safeModel}`]: admin.firestore.FieldValue.increment(1),
+            [`statusCounts.${safeStatus}`]: admin.firestore.FieldValue.increment(1),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          };
+          if (safeError) {
+            updateData[`errorCounts.${safeError}`] = admin.firestore.FieldValue.increment(1);
+          }
+          await adminDb.collection("telemetryAggregates").doc(docId).set(updateData, { merge: true });
+          return;
+        }
+      }
+
+      if (!db) return;
+      const ref = doc(db, "telemetryAggregates", docId);
       const updateData: Record<string, any> = {
         userId,
         date: dateStr,
@@ -83,12 +123,22 @@ export class TelemetryRepository {
   ): () => void {
     if (!db || !userId) return () => {};
 
+    const parseTime = (t: any): number => {
+      if (!t) return 0;
+      if (typeof t === "number") return t;
+      if (typeof t.toMillis === "function") return t.toMillis();
+      if (typeof t.toDate === "function") return t.toDate().getTime();
+      if (t.seconds) return t.seconds * 1000;
+      const parsed = new Date(t).getTime();
+      return isNaN(parsed) ? 0 : parsed;
+    };
+
     try {
+      // Query without composite index requirement so it immediately works across all environments
       const q = query(
         collection(db, "telemetryLogs"),
         where("userId", "==", userId),
-        orderBy("timestamp", "desc"),
-        limit(maxLimit)
+        limit(maxLimit * 2)
       );
 
       return onSnapshot(
@@ -98,7 +148,9 @@ export class TelemetryRepository {
           snap.forEach((d) => {
             records.push({ ...d.data(), id: d.id } as GeminiTelemetryRecord);
           });
-          onLogsUpdate(records);
+          // Sort newest first in memory
+          records.sort((a, b) => parseTime(b.timestamp) - parseTime(a.timestamp));
+          onLogsUpdate(records.slice(0, maxLimit));
         },
         (err) => {
           console.warn("[TelemetryRepository.subscribeUserTelemetry] onSnapshot notice:", err);
@@ -126,8 +178,7 @@ export class TelemetryRepository {
       const q = query(
         collection(db, "telemetryAggregates"),
         where("userId", "==", userId),
-        orderBy("date", "desc"),
-        limit(30)
+        limit(60)
       );
 
       return onSnapshot(
@@ -137,7 +188,8 @@ export class TelemetryRepository {
           snap.forEach((d) => {
             records.push({ ...d.data(), id: d.id } as TelemetryDailyAggregate);
           });
-          onAggregatesUpdate(records);
+          records.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+          onAggregatesUpdate(records.slice(0, 30));
         },
         (err) => {
           console.warn("[TelemetryRepository.subscribeUserAggregates] onSnapshot notice:", err);

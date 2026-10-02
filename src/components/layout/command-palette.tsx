@@ -14,6 +14,7 @@ import {
   ArrowRight,
   X,
   PlusCircle,
+  FlaskConical,
 } from "lucide-react";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -81,6 +82,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       category: "Navigation",
       icon: BarChart2,
       href: "/dashboard/usage",
+    },
+    {
+      id: "nav-tester",
+      title: "Ultimate Tester (3-API Diagnostic Lab)",
+      description: "Test Crawl Source (API #1) → Gemini AI (API #2) → Statistics Collector (API #3)",
+      category: "Navigation",
+      icon: FlaskConical,
+      href: "/dashboard/tester",
+      badge: "Laboratory",
     },
     {
       id: "action-analyze",

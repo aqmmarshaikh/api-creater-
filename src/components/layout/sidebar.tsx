@@ -16,6 +16,7 @@ import {
   LogOut,
   ExternalLink,
   Github,
+  FlaskConical,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -33,6 +34,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
     { name: "Websites", href: "/dashboard/websites", icon: Globe },
     { name: "Logs", href: "/dashboard/logs", icon: FileText },
     { name: "Usage", href: "/dashboard/usage", icon: Activity },
+    { name: "Ultimate Tester", href: "/dashboard/tester", icon: FlaskConical },
     { name: "Settings", href: "/dashboard/settings", icon: Settings },
   ];
 
