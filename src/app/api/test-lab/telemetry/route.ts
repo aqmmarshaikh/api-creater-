@@ -137,34 +137,20 @@ export async function POST(request: NextRequest) {
       timestamp: Date.now(),
     };
 
-    // 4. Persist to authoritative Firestore collections using TelemetryRepository
-    let storageConfirmed = false;
-    let aggregateUpdated = false;
-
-    try {
-      await TelemetryRepository.logTelemetry(record);
-      storageConfirmed = true;
-    } catch (logErr) {
-      console.warn("[API #3 Telemetry] logTelemetry warning:", logErr);
-    }
-
-    try {
-      await TelemetryRepository.updateDailyAggregate(effectiveUserId, record);
-      aggregateUpdated = true;
-    } catch (aggErr) {
-      console.warn("[API #3 Telemetry] updateDailyAggregate warning:", aggErr);
-    }
-
+    // 4. ZERO-PERSISTENCE SANDBOX: Strictly validate in-memory without writing to database
+    // As per user specification, Ultimate Tester runs as an isolated sandbox and must NEVER modify Firestore
     const latencyMs = Math.max(1, Date.now() - startTime);
 
     return NextResponse.json({
       success: true,
-      message: "Gemini telemetry recorded successfully in TechyAPI statistics storage.",
+      message: "Gemini telemetry authenticated and validated successfully (Zero-persistence sandbox: NO database writes performed).",
       data: {
         statisticsEventId: eventId,
-        storageConfirmed,
-        collection: "telemetryLogs",
-        aggregateUpdated,
+        storageConfirmed: false,
+        persistedToDb: false,
+        sandboxValidated: true,
+        collection: "none (sandbox mode)",
+        aggregateUpdated: false,
         userId: effectiveUserId,
         latencyMs,
         recordedEvent: {

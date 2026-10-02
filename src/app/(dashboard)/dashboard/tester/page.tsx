@@ -123,6 +123,8 @@ export default function UltimateTesterPage() {
     latencyMs: number;
     statisticsEventId: string;
     storageConfirmed: boolean;
+    sandboxValidated?: boolean;
+    persistedToDb?: boolean;
     collection: string;
     aggregateUpdated: boolean;
     recordedEvent?: any;
@@ -499,16 +501,18 @@ export default function UltimateTesterPage() {
         status: res.status,
         latencyMs: d.latencyMs,
         statisticsEventId: d.statisticsEventId,
-        storageConfirmed: d.storageConfirmed,
+        storageConfirmed: d.storageConfirmed ?? false,
+        sandboxValidated: d.sandboxValidated ?? true,
+        persistedToDb: d.persistedToDb ?? false,
         collection: d.collection,
-        aggregateUpdated: d.aggregateUpdated,
+        aggregateUpdated: d.aggregateUpdated ?? false,
         recordedEvent: d.recordedEvent,
       });
 
       addLog("success", `API #3 HTTP 200 Accepted (${d.latencyMs}ms)`);
-      addLog("success", `Statistics Event ID Confirmed: ${d.statisticsEventId}`);
-      addLog("success", `Persistent Storage Confirmed in 'telemetryLogs' & 'telemetryAggregates'!`);
-      addLog("info", `Main project statistics section (Dashboard > Usage) is fully compatible and synchronized.`);
+      addLog("success", `Telemetry Validation ID: ${d.statisticsEventId}`);
+      addLog("success", `Zero-Persistence Sandbox Verified: NO data saved in database!`);
+      addLog("info", `Live production statistics remain 100% clean and unpolluted.`);
       setApi3Loading(false);
       return true;
     } catch (err: any) {
@@ -919,7 +923,7 @@ export default function UltimateTesterPage() {
                 <span>TECHYAPI — GEMINI STATISTICS COLLECTOR (API #3)</span>
               </CardTitle>
               <CardDescription className="text-xs mt-1">
-                Authenticates with your Statistics key and stores token, latency, and model metrics into Firestore.
+                Authenticates with your Statistics key and validates telemetry metrics in-memory (Zero database writes to protect live data).
               </CardDescription>
             </div>
 
@@ -931,7 +935,7 @@ export default function UltimateTesterPage() {
               className="shrink-0 flex items-center gap-1.5"
             >
               {api3Loading ? <Clock className="h-3.5 w-3.5 animate-spin" /> : <BarChart3 className="h-3.5 w-3.5 text-emerald-400" />}
-              Submit Telemetry to API #3
+              Validate Telemetry (API #3)
             </Button>
           </CardHeader>
 
@@ -956,32 +960,26 @@ export default function UltimateTesterPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Badge variant="success" className="text-xs">
-                      Storage Confirmed
+                      Sandbox Validated
+                    </Badge>
+                    <Badge variant="outline" className="text-[10px] text-emerald-400 border-emerald-500/30">
+                      Zero DB Writes
                     </Badge>
                     <span className="text-xs font-mono text-muted-foreground">{api3Data.latencyMs}ms</span>
                   </div>
                   <span className="text-xs text-muted-foreground font-mono">
-                    Target Collection: <strong className="text-foreground">{api3Data.collection}</strong>
+                    Persistence Mode: <strong className="text-emerald-400">In-Memory Sandbox (No DB Pollution)</strong>
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <div className="bg-card/60 border border-border/80 p-3 rounded-lg space-y-1">
-                    <div className="text-[10px] text-muted-foreground uppercase font-semibold">Statistics Event ID</div>
+                    <div className="text-[10px] text-muted-foreground uppercase font-semibold">Validation Event ID</div>
                     <div className="font-mono text-foreground font-bold truncate">{api3Data.statisticsEventId}</div>
                   </div>
-                  <div className="bg-card/60 border border-border/80 p-3 rounded-lg space-y-1 flex items-center justify-between">
-                    <div>
-                      <div className="text-[10px] text-muted-foreground uppercase font-semibold">Usage & Quotas Integration</div>
-                      <div className="text-muted-foreground mt-0.5">Live synchronized with Usage Dashboard</div>
-                    </div>
-                    <Link
-                      href="/dashboard/usage"
-                      className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0 ml-2"
-                    >
-                      <span>Open Live /dashboard/usage</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </Link>
+                  <div className="bg-card/60 border border-border/80 p-3 rounded-lg space-y-1">
+                    <div className="text-[10px] text-muted-foreground uppercase font-semibold">Database Safety Status</div>
+                    <div className="text-emerald-400 font-medium">Safe: Database is 100% untouched & unpolluted</div>
                   </div>
                 </div>
               </div>
@@ -1011,8 +1009,8 @@ export default function UltimateTesterPage() {
             <Badge variant={api2Data?.answer ? "success" : "outline"} className="text-[11px]">
               Answer: {api2Data?.answer ? "READY" : "WAITING"}
             </Badge>
-            <Badge variant={api3Data?.storageConfirmed ? "success" : "outline"} className="text-[11px]">
-              Storage: {api3Data?.storageConfirmed ? "STORED" : "IDLE"}
+            <Badge variant={api3Data?.sandboxValidated ? "success" : "outline"} className="text-[11px]">
+              Database: ZERO-DB SANDBOX
             </Badge>
           </div>
         </CardContent>
