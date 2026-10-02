@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,8 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { formatRelativeTime } from "@/lib/utils/time";
+import { Sparkles } from "lucide-react";
+import { AiCrawlInsights } from "./ai-crawl-insights";
 
 interface SnapshotDetailModalProps {
   open: boolean;
@@ -38,7 +41,7 @@ interface SnapshotDetailModalProps {
 
 export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailModalProps) {
   const { success } = useToast();
-  const [activeTab, setActiveTab] = useState<"overview" | "pages" | "content" | "seo" | "design" | "tech" | "media">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "ai_insights" | "pages" | "content" | "seo" | "design" | "tech" | "media">("overview");
   const [pages, setPages] = useState<PageSnapshotRecord[]>([]);
   const [loadingPages, setLoadingPages] = useState(false);
   const [expandedPageId, setExpandedPageId] = useState<string | null>(null);
@@ -99,6 +102,12 @@ export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailM
             </div>
 
             <div className="flex items-center gap-2">
+              <Link href={`/dashboard/ai-qa?snapshotId=${encodeURIComponent(snapshot.id)}`}>
+                <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10">
+                  <Sparkles className="h-3 w-3" />
+                  Ask in AI Q&A
+                </Button>
+              </Link>
               <a href={snapshot.url} target="_blank" rel="noopener noreferrer">
                 <Button variant="ghost" size="sm" className="h-8 text-xs gap-1.5">
                   Visit Site <ExternalLink className="h-3 w-3" />
@@ -114,6 +123,7 @@ export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailM
           <div className="flex items-center gap-1 mt-4 overflow-x-auto border-b border-border/40 pb-0 text-xs font-medium">
             {[
               { id: "overview", label: "Overview", icon: Layers },
+              { id: "ai_insights", label: "AI Insights", icon: Sparkles },
               { id: "pages", label: `Pages (${snapshot.pageCount})`, icon: FileText },
               { id: "content", label: "Content & Structure", icon: FileText },
               { id: "seo", label: "SEO & Audit", icon: Search },
@@ -184,6 +194,9 @@ export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailM
                   </span>
                 </div>
               </div>
+
+              {/* AI Website Insights Section */}
+              <AiCrawlInsights snapshotId={snapshot.id} domain={snapshot.domain} />
 
               {/* Website Summary & Contact Info */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -267,6 +280,13 @@ export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailM
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* TAB: AI INSIGHTS */}
+          {activeTab === "ai_insights" && (
+            <div className="space-y-4">
+              <AiCrawlInsights snapshotId={snapshot.id} domain={snapshot.domain} autoLoad={true} />
             </div>
           )}
 
