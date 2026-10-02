@@ -171,7 +171,7 @@ export default function UsagePage() {
                 </Badge>
               </div>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                Crawl request logs, scraped website structure, and live playground tests are isolated in this key's dedicated Details section.
+                Crawl request logs, scraped website structure, and live playground tests are isolated in this key&apos;s dedicated Details section.
               </p>
             </div>
           </div>

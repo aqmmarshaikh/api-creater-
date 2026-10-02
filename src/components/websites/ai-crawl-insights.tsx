@@ -111,6 +111,7 @@ export function AiCrawlInsights({
     if (autoLoad && snapshotId && status === "idle") {
       fetchExplanation();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshotId, autoLoad]);
 
   const handleCopySummary = () => {

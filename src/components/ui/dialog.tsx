@@ -8,9 +8,10 @@ interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: React.ReactNode;
+  className?: string;
 }
 
-export function Dialog({ open, onOpenChange, children }: DialogProps) {
+export function Dialog({ open, onOpenChange, children, className }: DialogProps) {
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && open) {
@@ -24,14 +25,19 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
         onClick={() => onOpenChange(false)}
       />
       {/* Modal Card */}
-      <div className="relative z-50 w-full max-w-lg scale-100 rounded-xl border border-border/80 bg-card p-6 shadow-2xl transition-all duration-200 animate-fade-in mx-4">
+      <div
+        className={cn(
+          "relative z-50 w-full max-w-lg scale-100 rounded-xl border border-border/80 bg-card p-6 shadow-2xl transition-all duration-200 animate-fade-in",
+          className
+        )}
+      >
         {children}
       </div>
     </div>

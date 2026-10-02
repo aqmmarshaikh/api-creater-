@@ -83,37 +83,37 @@ export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailM
   };
 
   return (
-    <Dialog open={open} onOpenChange={(val) => !val && onClose()}>
-      <div className="max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden bg-background border border-border rounded-xl shadow-2xl">
+    <Dialog open={open} onOpenChange={(val) => !val && onClose()} className="max-w-5xl w-full p-0 overflow-hidden bg-background border border-border rounded-xl shadow-2xl">
+      <div className="w-full max-h-[88vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="p-5 border-b border-border bg-card/60 shrink-0">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <Globe className="h-5 w-5 text-primary" />
-                <h2 className="text-base font-bold text-foreground">{snapshot.domain}</h2>
-                <Badge variant={snapshot.status === "completed" ? "success" : "outline"} className="text-[10px] font-mono uppercase">
+        <div className="p-4 sm:p-5 border-b border-border bg-card/60 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Globe className="h-5 w-5 text-primary shrink-0" />
+                <h2 className="text-base font-bold text-foreground truncate">{snapshot.domain}</h2>
+                <Badge variant={snapshot.status === "completed" ? "success" : "outline"} className="text-[10px] font-mono uppercase shrink-0">
                   {snapshot.status}
                 </Badge>
               </div>
-              <p className="text-xs text-muted-foreground line-clamp-1 mt-1">
+              <p className="text-xs text-muted-foreground truncate mt-1">
                 {snapshot.title || snapshot.url}
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
               <Link href={`/dashboard/ai-qa?snapshotId=${encodeURIComponent(snapshot.id)}`}>
-                <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10">
+                <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10 shrink-0">
                   <Sparkles className="h-3 w-3" />
-                  Ask in AI Q&A
+                  <span>Ask in AI Q&A</span>
                 </Button>
               </Link>
               <a href={snapshot.url} target="_blank" rel="noopener noreferrer">
-                <Button variant="ghost" size="sm" className="h-8 text-xs gap-1.5">
-                  Visit Site <ExternalLink className="h-3 w-3" />
+                <Button variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-muted-foreground hover:text-foreground shrink-0">
+                  <span>Visit Site</span> <ExternalLink className="h-3 w-3" />
                 </Button>
               </a>
-              <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-xs">
+              <Button variant="outline" size="sm" onClick={onClose} className="h-8 text-xs shrink-0">
                 Close
               </Button>
             </div>
@@ -286,7 +286,7 @@ export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailM
           {/* TAB: AI INSIGHTS */}
           {activeTab === "ai_insights" && (
             <div className="space-y-4">
-              <AiCrawlInsights snapshotId={snapshot.id} domain={snapshot.domain} autoLoad={true} />
+              <AiCrawlInsights snapshotId={snapshot.id} domain={snapshot.domain} autoLoad={false} />
             </div>
           )}
 
@@ -313,33 +313,46 @@ export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailM
                     >
                       <button
                         onClick={() => setExpandedPageId(isExpanded ? null : p.pageId)}
-                        className="w-full p-3.5 flex items-center justify-between text-left hover:bg-secondary/20 transition-colors"
+                        className="w-full p-3.5 flex items-center justify-between gap-4 text-left hover:bg-secondary/20 transition-colors"
                       >
-                        <div className="space-y-1 pr-2">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-foreground">{p.title || p.url}</span>
-                            {p.pageType && (
-                              <Badge variant="outline" className="text-[9px] uppercase font-mono border-primary/40 text-primary">
-                                {p.pageType}
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-foreground text-xs sm:text-sm truncate max-w-sm sm:max-w-md">
+                              {p.title && p.title !== p.url ? p.title : p.url}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {p.pageType && (
+                                <Badge variant="outline" className="text-[9px] uppercase font-mono border-primary/40 text-primary">
+                                  {p.pageType}
+                                </Badge>
+                              )}
+                              <Badge
+                                variant={p.httpStatus === 200 ? "success" : "destructive"}
+                                className="text-[9px] font-mono"
+                              >
+                                {p.httpStatus || (p.crawlState === "HTTP_5XX" ? 500 : p.crawlState === "HTTP_404" ? 404 : 200)}
                               </Badge>
-                            )}
-                            <Badge
-                              variant={p.httpStatus === 200 ? "success" : "outline"}
-                              className="text-[9px] font-mono"
-                            >
-                              {p.httpStatus || 200}
-                            </Badge>
+                              {p.crawlState && p.crawlState !== "SUCCESS" && (
+                                <Badge variant="destructive" className="text-[9px] font-mono uppercase">
+                                  {p.crawlState === "HTTP_5XX" ? "Server Error" : p.crawlState}
+                                </Badge>
+                              )}
+                            </div>
                           </div>
-                          <p className="text-[11px] font-mono text-muted-foreground truncate max-w-xl">
+                          <p className="text-[11px] font-mono text-muted-foreground truncate w-full">
                             {p.url}
                           </p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
-                          <div className="text-right text-[10px] text-muted-foreground hidden sm:block">
+                          <div className="text-right text-[10px] text-muted-foreground whitespace-nowrap">
                             <div>{p.content?.headings?.length || 0} headings</div>
                             <div>{p.content?.links?.length || 0} links</div>
                           </div>
-                          {isExpanded ? <ChevronDown className="h-4 w-4 text-primary" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                          {isExpanded ? (
+                            <ChevronDown className="h-4 w-4 text-primary shrink-0" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                          )}
                         </div>
                       </button>
 
