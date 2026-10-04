@@ -241,23 +241,28 @@ export default function UltimateTesterPage() {
       }
 
       const d = json.data;
-      setApi1Data(d.crawlData);
+      const crawlPayload = d?.crawlData || d;
+      const meta = json.meta || {};
+      const latencyMs = d?.latencyMs || meta?.latencyMs || 0;
+      const payloadSizeBytes = d?.payloadSizeBytes || (json ? JSON.stringify(json).length : 0);
+
+      setApi1Data(crawlPayload);
       setApi1Stats({
         status: res.status,
-        latencyMs: d.latencyMs,
-        sizeBytes: d.payloadSizeBytes,
-        domain: d.domain,
-        snapshotId: d.snapshotId,
-        pageCount: d.pageCount,
-        headingsCount: d.headingsCount,
-        paragraphsCount: d.paragraphsCount,
+        latencyMs,
+        sizeBytes: payloadSizeBytes,
+        domain: crawlPayload?.domain || meta?.domain || "Unknown Domain",
+        snapshotId: crawlPayload?.snapshotId || meta?.snapshotId || "N/A",
+        pageCount: crawlPayload?.pageCount || 1,
+        headingsCount: crawlPayload?.headingsCount || (crawlPayload?.sampleHeadings?.length || 0),
+        paragraphsCount: crawlPayload?.paragraphsCount || (crawlPayload?.sampleParagraphs?.length || 0),
       });
 
-      addLog("success", `API #1 Connected: HTTP 200 OK (${d.latencyMs}ms, ${d.payloadSizeBytes} bytes)`);
-      addLog("success", `Crawl Data Loaded: "${d.crawlData.title || d.domain}" (${d.domain})`);
-      addLog("info", `Headings: ${d.headingsCount} | Paragraphs: ${d.paragraphsCount}`);
+      addLog("success", `API #1 Connected: HTTP 200 OK (${latencyMs}ms, ${payloadSizeBytes} bytes)`);
+      addLog("success", `Crawl Data Loaded: "${crawlPayload?.title || crawlPayload?.domain || "Website Data"}" (${crawlPayload?.domain || "N/A"})`);
+      addLog("info", `Headings: ${crawlPayload?.headingsCount ?? (crawlPayload?.sampleHeadings?.length || 0)} | Paragraphs: ${crawlPayload?.paragraphsCount ?? (crawlPayload?.sampleParagraphs?.length || 0)}`);
       setApi1Loading(false);
-      return d.crawlData;
+      return crawlPayload;
     } catch (err: any) {
       const errObj: DiagnosticError = {
         stage: "API1_NETWORK_ERROR",
