@@ -231,3 +231,298 @@
   }
 }
 
+/* ==========================================================================
+   TechyBoy Articulated Robot Puppet Animations (True Limb Walking & Physics)
+   ========================================================================== */
+
+/* Walking cycle: Left Leg forward/back with knee bend */
+@keyframes puppet-leg-left {
+  0% {
+    transform: rotate(-26deg);
+  }
+  25% {
+    transform: rotate(0deg) translateY(-2px);
+  }
+  50% {
+    transform: rotate(24deg);
+  }
+  75% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-26deg);
+  }
+}
+
+/* Walking cycle: Right Leg (counter-phase to left) */
+@keyframes puppet-leg-right {
+  0% {
+    transform: rotate(24deg);
+  }
+  25% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-26deg);
+  }
+  75% {
+    transform: rotate(0deg) translateY(-2px);
+  }
+  100% {
+    transform: rotate(24deg);
+  }
+}
+
+/* Walking cycle: Left Arm swing (opposite to left leg for natural locomotion) */
+@keyframes puppet-arm-left {
+  0% {
+    transform: rotate(22deg);
+  }
+  50% {
+    transform: rotate(-22deg);
+  }
+  100% {
+    transform: rotate(22deg);
+  }
+}
+
+/* Walking cycle: Right Arm swing */
+@keyframes puppet-arm-right {
+  0% {
+    transform: rotate(-22deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+  100% {
+    transform: rotate(-22deg);
+  }
+}
+
+/* Walking Body Bobbing: rhythmic bounce with footfalls */
+@keyframes puppet-body-bounce {
+  0%, 50%, 100% {
+    transform: translateY(0px);
+  }
+  25%, 75% {
+    transform: translateY(-3.5px);
+  }
+}
+
+/* Idle Waving: Right arm waves happily */
+@keyframes puppet-arm-wave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  20%, 60% {
+    transform: rotate(-55deg);
+  }
+  40%, 80% {
+    transform: rotate(-35deg);
+  }
+}
+
+/* Jump Arms: Thrown up in joy */
+@keyframes puppet-jump-arms {
+  0% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-130deg);
+  }
+  70% {
+    transform: rotate(-60deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+/* Jump Legs: Tucked up and spring out */
+@keyframes puppet-jump-legs {
+  0% {
+    transform: translateY(0px) scaleY(1);
+  }
+  30% {
+    transform: translateY(-6px) scaleY(0.75);
+  }
+  70% {
+    transform: translateY(-2px) scaleY(0.9);
+  }
+  100% {
+    transform: translateY(0px) scaleY(1);
+  }
+}
+
+/* Overall Vertical Jump Physics */
+@keyframes puppet-jump-root {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(-44px);
+  }
+  65% {
+    transform: translateY(-4px);
+  }
+  80% {
+    transform: translateY(-12px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* Micro-hop when website is clicked */
+@keyframes puppet-hop-root {
+  0% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-16px);
+  }
+  75% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* Antenna Lightning Spark */
+@keyframes puppet-antenna-glow {
+  0%, 100% {
+    opacity: 0.85;
+    transform: scale(1);
+    filter: drop-shadow(0 0 3px rgba(250, 204, 21, 0.6));
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08) rotate(2deg);
+    filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.95));
+  }
+}
+
+/* Digital LED Eyes Blink */
+@keyframes puppet-eye-blink {
+  0%, 94%, 98%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* Ground Shadow Squish */
+@keyframes puppet-shadow-walk {
+  0%, 50%, 100% {
+    transform: scaleX(1);
+    opacity: 0.4;
+  }
+  25%, 75% {
+    transform: scaleX(0.85);
+    opacity: 0.25;
+  }
+}
+
+@keyframes puppet-shadow-jump {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+  35% {
+    transform: scale(0.45);
+    opacity: 0.1;
+  }
+  70% {
+    transform: scale(0.9);
+    opacity: 0.35;
+  }
+}
+
+/* Utility Animation Classes */
+.animate-puppet-walk-leg-l {
+  animation: puppet-leg-left 0.5s ease-in-out infinite;
+  transform-origin: 38px 75px;
+  will-change: transform;
+}
+
+.animate-puppet-walk-leg-r {
+  animation: puppet-leg-right 0.5s ease-in-out infinite;
+  transform-origin: 62px 75px;
+  will-change: transform;
+}
+
+.animate-puppet-walk-arm-l {
+  animation: puppet-arm-left 0.5s ease-in-out infinite;
+  transform-origin: 30px 52px;
+  will-change: transform;
+}
+
+.animate-puppet-walk-arm-r {
+  animation: puppet-arm-right 0.5s ease-in-out infinite;
+  transform-origin: 70px 52px;
+  will-change: transform;
+}
+
+.animate-puppet-body-bounce {
+  animation: puppet-body-bounce 0.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-puppet-arm-wave {
+  animation: puppet-arm-wave 1.8s ease-in-out infinite;
+  transform-origin: 70px 52px;
+  will-change: transform;
+}
+
+.animate-puppet-jump-arms-l {
+  animation: puppet-jump-arms 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transform-origin: 30px 52px;
+  will-change: transform;
+}
+
+.animate-puppet-jump-arms-r {
+  animation: puppet-jump-arms 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transform-origin: 70px 52px;
+  will-change: transform;
+}
+
+.animate-puppet-jump-legs {
+  animation: puppet-jump-legs 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transform-origin: 50px 75px;
+  will-change: transform;
+}
+
+.animate-puppet-jump-root {
+  animation: puppet-jump-root 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  will-change: transform;
+}
+
+.animate-puppet-hop-root {
+  animation: puppet-hop-root 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  will-change: transform;
+}
+
+.animate-puppet-shadow-walk {
+  animation: puppet-shadow-walk 0.5s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.animate-puppet-shadow-jump {
+  animation: puppet-shadow-jump 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transform-origin: center;
+}
+
+.animate-puppet-antenna {
+  animation: puppet-antenna-glow 2s ease-in-out infinite;
+  transform-origin: 50px 15px;
+}
+
+.animate-puppet-eyes {
+  animation: puppet-eye-blink 4s ease-in-out infinite;
+  transform-origin: 50px 38px;
+}
+
+
+

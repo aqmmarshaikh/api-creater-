@@ -2,6 +2,7 @@ import { db } from "@/lib/firebase/client";
 import { ApiKeyRecord, ApiSlotStats, CreateApiKeyInput, CreateApiKeyResult } from "@/types/api-key";
 import { generateSecureApiKey, hashApiKey } from "@/lib/security/crypto";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
+import { isUnrestrictedAdminUser } from "@/lib/security/admin-privileges";
 import {
   collection,
   doc,
@@ -96,8 +97,9 @@ export class ApiKeyRepository {
       // Check dynamic expiration
       const now = Date.now();
       const expiresAtMs = parseTimestampMs(data.expiresAt, now + 3 * 86400000);
+      const isUnrestricted = isUnrestrictedAdminUser(userId) || isUnrestrictedAdminUser(data.userId);
 
-      if (data.status === "active" && (now >= expiresAtMs || data.requestCount >= data.requestLimit)) {
+      if (!isUnrestricted && data.status === "active" && (now >= expiresAtMs || data.requestCount >= data.requestLimit)) {
         data.status = "expired";
       }
 
@@ -116,6 +118,7 @@ export class ApiKeyRepository {
       let fetchedViaAdmin = false;
       const records: ApiKeyRecord[] = [];
       const now = Date.now();
+      const isUnrestricted = isUnrestrictedAdminUser(userId);
 
       if (typeof window === "undefined") {
         const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
@@ -127,7 +130,7 @@ export class ApiKeyRepository {
               const item = { ...d.data(), id: d.id } as ApiKeyRecord;
               const expiresAtMs = parseTimestampMs(item.expiresAt, now + 3 * 86400000);
 
-              if (item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
+              if (!isUnrestricted && item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
                 item.status = "expired";
               }
               records.push(item);
@@ -146,7 +149,7 @@ export class ApiKeyRepository {
           const item = { ...d.data(), id: d.id } as ApiKeyRecord;
           const expiresAtMs = parseTimestampMs(item.expiresAt, now + 3 * 86400000);
 
-          if (item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
+          if (!isUnrestricted && item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
             item.status = "expired";
           }
           records.push(item);
@@ -165,7 +168,7 @@ export class ApiKeyRepository {
   }
 
   /**
-   * Calculates slot usage stats for user (max 5 active slots)
+   * Calculates slot usage stats for user (max 5 active slots for normal users, unlimited for super-admin)
    */
   static async getSlotStats(userId: string): Promise<ApiSlotStats> {
     const keys = await this.listByUser(userId);
@@ -173,8 +176,9 @@ export class ApiKeyRepository {
     const expired = keys.filter((k) => k.status === "expired");
     const revoked = keys.filter((k) => k.status === "revoked");
 
+    const isUnrestricted = isUnrestrictedAdminUser(userId);
+    const totalSlots = isUnrestricted ? 999 : 5;
     const usedSlots = active.length;
-    const totalSlots = 5;
 
     return {
       usedSlots,
@@ -206,12 +210,13 @@ export class ApiKeyRepository {
         (snap) => {
           const records: ApiKeyRecord[] = [];
           const now = Date.now();
+          const isUnrestricted = isUnrestrictedAdminUser(userId);
 
           snap.forEach((d) => {
             const item = { ...d.data(), id: d.id } as ApiKeyRecord;
             const expiresAtMs = parseTimestampMs(item.expiresAt, now + 3 * 86400000);
 
-            if (item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
+            if (!isUnrestricted && item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
               item.status = "expired";
             }
             records.push(item);
@@ -228,10 +233,11 @@ export class ApiKeyRepository {
           const expired = records.filter((k) => k.status === "expired");
           const revoked = records.filter((k) => k.status === "revoked");
 
+          const totalSlots = isUnrestricted ? 999 : 5;
           const stats: ApiSlotStats = {
             usedSlots: active.length,
-            totalSlots: 5,
-            availableSlots: Math.max(0, 5 - active.length),
+            totalSlots,
+            availableSlots: Math.max(0, totalSlots - active.length),
             activeCount: active.length,
             expiredCount: expired.length,
             revokedCount: revoked.length,
@@ -275,8 +281,9 @@ export class ApiKeyRepository {
           const item = { ...snap.data(), id: snap.id } as ApiKeyRecord;
           const now = Date.now();
           const expiresAtMs = parseTimestampMs(item.expiresAt, now + 3 * 86400000);
+          const isUnrestricted = isUnrestrictedAdminUser(item.userId);
 
-          if (item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
+          if (!isUnrestricted && item.status === "active" && (now >= expiresAtMs || item.requestCount >= item.requestLimit)) {
             item.status = "expired";
           }
 
@@ -300,16 +307,22 @@ export class ApiKeyRepository {
    * Creates an API key ensuring the 5-slot constraint
    */
   static async createKey(userId: string, input: CreateApiKeyInput): Promise<CreateApiKeyResult> {
-    // 1. Verify slots
+    const isUnrestricted = isUnrestrictedAdminUser(userId);
+
+    // 1. Verify slots (Standard users restricted to 5 slots, super-admin has unlimited)
     const stats = await this.getSlotStats(userId);
-    if (stats.usedSlots >= 5) {
+    if (!isUnrestricted && stats.usedSlots >= 5) {
       throw new Error("SLOTS_FULL: You have reached your maximum limit of 5 active API slots.");
     }
 
     // 2. Generate secure key and SHA-256 hash
     const generated = generateSecureApiKey("TB_live_");
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000); // 3 days
+    // Super-admin keys do not expire (100-year validity) and have unlimited quota
+    const expiresAt = isUnrestricted
+      ? new Date(now.getTime() + 100 * 365 * 24 * 60 * 60 * 1000)
+      : new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000); // 3 days for standard users
+    const requestLimit = isUnrestricted ? 999999999 : 100;
 
     if (typeof window === "undefined") {
       const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
@@ -332,10 +345,10 @@ export class ApiKeyRepository {
             status: "active",
             permissions: input.permissions || ["generic.read"],
             requestCount: 0,
-            requestLimit: 100,
+            requestLimit,
             createdAt: now,
             updatedAt: now,
-            expiresAt: expiresAt,
+            expiresAt,
             lastUsedAt: null,
             revokedAt: null,
             disabledAt: null,
@@ -376,10 +389,10 @@ export class ApiKeyRepository {
       status: "active",
       permissions: input.permissions || ["generic.read"],
       requestCount: 0,
-      requestLimit: 100, // Non-negotiable 100 request quota
+      requestLimit,
       createdAt: now,
       updatedAt: now,
-      expiresAt: expiresAt,
+      expiresAt,
       lastUsedAt: null,
       revokedAt: null,
       disabledAt: null,
@@ -457,19 +470,23 @@ export class ApiKeyRepository {
               const data = snap.data() as ApiKeyRecord;
               const now = Date.now();
               const expiresAtMs = parseTimestampMs(data.expiresAt, now + 3 * 86400000);
+              const isUnrestricted = isUnrestrictedAdminUser(data.userId);
 
               if (data.status !== "active") {
                 return { success: false, count: data.requestCount, limit: data.requestLimit, error: `API_${data.status.toUpperCase()}` };
               }
 
-              if (now >= expiresAtMs) {
-                tx.update(keyRef, { status: "expired", updatedAt: new Date() });
-                return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_EXPIRED" };
-              }
+              // Standard users enforce 3-day expiration and 100-request limit
+              if (!isUnrestricted) {
+                if (now >= expiresAtMs) {
+                  tx.update(keyRef, { status: "expired", updatedAt: new Date() });
+                  return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_EXPIRED" };
+                }
 
-              if (data.requestCount >= data.requestLimit) {
-                tx.update(keyRef, { status: "expired", updatedAt: new Date() });
-                return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_QUOTA_EXCEEDED" };
+                if (data.requestCount >= data.requestLimit) {
+                  tx.update(keyRef, { status: "expired", updatedAt: new Date() });
+                  return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_QUOTA_EXCEEDED" };
+                }
               }
 
               const nextCount = data.requestCount + 1;
@@ -479,7 +496,7 @@ export class ApiKeyRepository {
                 updatedAt: new Date(),
               };
 
-              if (nextCount >= data.requestLimit) {
+              if (!isUnrestricted && nextCount >= data.requestLimit) {
                 updates.status = "expired";
               }
 
@@ -503,19 +520,23 @@ export class ApiKeyRepository {
         const data = snap.data() as ApiKeyRecord;
         const now = Date.now();
         const expiresAtMs = parseTimestampMs(data.expiresAt, now + 3 * 86400000);
+        const isUnrestricted = isUnrestrictedAdminUser(data.userId);
 
         if (data.status !== "active") {
           return { success: false, count: data.requestCount, limit: data.requestLimit, error: `API_${data.status.toUpperCase()}` };
         }
 
-        if (now >= expiresAtMs) {
-          tx.update(keyRef, { status: "expired", updatedAt: serverTimestamp() });
-          return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_EXPIRED" };
-        }
+        // Standard users enforce 3-day expiration and 100-request limit
+        if (!isUnrestricted) {
+          if (now >= expiresAtMs) {
+            tx.update(keyRef, { status: "expired", updatedAt: serverTimestamp() });
+            return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_EXPIRED" };
+          }
 
-        if (data.requestCount >= data.requestLimit) {
-          tx.update(keyRef, { status: "expired", updatedAt: serverTimestamp() });
-          return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_QUOTA_EXCEEDED" };
+          if (data.requestCount >= data.requestLimit) {
+            tx.update(keyRef, { status: "expired", updatedAt: serverTimestamp() });
+            return { success: false, count: data.requestCount, limit: data.requestLimit, error: "API_QUOTA_EXCEEDED" };
+          }
         }
 
         const nextCount = data.requestCount + 1;
@@ -524,7 +545,7 @@ export class ApiKeyRepository {
           lastUsedAt: new Date(),
         };
 
-        if (nextCount >= data.requestLimit) {
+        if (!isUnrestricted && nextCount >= data.requestLimit) {
           updates.status = "expired";
         }
 

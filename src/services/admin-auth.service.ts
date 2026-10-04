@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getAdminAuth, getAdminFirestore } from "@/lib/firebase/admin";
+import { isUnrestrictedAdminUser } from "@/lib/security/admin-privileges";
 
 export interface AdminAuthResult {
   authorized: boolean;
@@ -31,6 +32,14 @@ export class AdminAuthService {
     if (!email) return false;
     const normalized = email.toLowerCase().trim();
     return this.getAdminEmails().includes(normalized);
+  }
+
+  /**
+   * Checks if an email or user is the primary system owner/super-admin
+   * who has no slot limits, no request quotas, and no expiration policies.
+   */
+  static isUnrestrictedAdmin(emailOrUid?: string | null): boolean {
+    return isUnrestrictedAdminUser(emailOrUid);
   }
 
   /**

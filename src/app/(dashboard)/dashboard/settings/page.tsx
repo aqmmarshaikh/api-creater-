@@ -95,7 +95,9 @@ export default function SettingsPage() {
 
           <div className="rounded-lg bg-secondary/40 p-3 border border-border/40">
             <span className="text-muted-foreground block mb-1">API Slots Cap</span>
-            <strong className="font-mono text-sm">{user?.apiSlotLimit || 5} Active Slots</strong>
+            <strong className="font-mono text-sm text-foreground">
+              {(user?.apiSlotLimit || 5) > 5 ? "Unlimited (Super Admin)" : `${user?.apiSlotLimit || 5} Active Slots`}
+            </strong>
           </div>
 
           <div className="rounded-lg bg-secondary/40 p-3 border border-border/40">

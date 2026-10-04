@@ -1,6 +1,7 @@
 import { db } from "@/lib/firebase/client";
 import { UserProfile } from "@/types/user";
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { isUnrestrictedAdminUser } from "@/lib/security/admin-privileges";
 
 export class UserRepository {
   /**
@@ -16,7 +17,12 @@ export class UserRepository {
             const adminDb = getAdminFirestore();
             const snap = await adminDb.collection("users").doc(uid).get();
             if (snap.exists) {
-              return snap.data() as UserProfile;
+              const profile = snap.data() as UserProfile;
+              if (isUnrestrictedAdminUser(profile.uid) || isUnrestrictedAdminUser(profile.email)) {
+                profile.role = "admin";
+                profile.apiSlotLimit = 999;
+              }
+              return profile;
             }
             fetchedViaAdmin = true;
           } catch (adminErr) {
@@ -29,22 +35,28 @@ export class UserRepository {
         const userDocRef = doc(db, "users", uid);
         const snap = await getDoc(userDocRef);
         if (snap.exists()) {
-          return snap.data() as UserProfile;
+          const profile = snap.data() as UserProfile;
+          if (isUnrestrictedAdminUser(profile.uid) || isUnrestrictedAdminUser(profile.email)) {
+            profile.role = "admin";
+            profile.apiSlotLimit = 999;
+          }
+          return profile;
         }
       }
     } catch (err) {
       console.warn("[UserRepository.getById] Firestore read warning:", err);
     }
 
+    const isUnrestricted = isUnrestrictedAdminUser(uid);
     // Default active profile for local or new users
     return {
       uid,
       email: `${uid}@techyboy.dev`,
       displayName: "Developer",
       photoURL: null,
-      role: "user",
+      role: isUnrestricted ? "admin" : "user",
       status: "active",
-      apiSlotLimit: 5,
+      apiSlotLimit: isUnrestricted ? 999 : 5,
       activeApiCount: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -61,18 +73,26 @@ export class UserRepository {
     displayName: string;
     photoURL?: string | null;
   }): Promise<UserProfile> {
+    const isUnrestricted = isUnrestrictedAdminUser(params.uid) || isUnrestrictedAdminUser(params.email);
     const userDocRef = doc(db, "users", params.uid);
     try {
       const snap = await getDoc(userDocRef);
 
       if (snap.exists()) {
         const existing = snap.data() as UserProfile;
-        await updateDoc(userDocRef, {
+        const updates: Record<string, any> = {
           lastLoginAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (isUnrestricted) {
+          updates.role = "admin";
+          updates.apiSlotLimit = 999;
+        }
+        await updateDoc(userDocRef, updates);
         return {
           ...existing,
+          role: isUnrestricted ? "admin" : existing.role,
+          apiSlotLimit: isUnrestricted ? 999 : (existing.apiSlotLimit || 5),
           lastLoginAt: new Date(),
           updatedAt: new Date(),
         };
@@ -86,9 +106,9 @@ export class UserRepository {
       email: params.email,
       displayName: params.displayName || params.email.split("@")[0],
       photoURL: params.photoURL || null,
-      role: "user",
+      role: isUnrestricted ? "admin" : "user",
       status: "active",
-      apiSlotLimit: 5,
+      apiSlotLimit: isUnrestricted ? 999 : 5,
       activeApiCount: 0,
       createdAt: new Date(),
       updatedAt: new Date(),

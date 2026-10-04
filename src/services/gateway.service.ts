@@ -8,6 +8,7 @@ import { ApiRequestContext } from "@/types/gateway";
 import { ApiPermission, API_PERMISSIONS } from "@/types/permissions";
 import { UserProfile } from "@/types/user";
 import { NextRequest, NextResponse } from "next/server";
+import { isUnrestrictedAdminUser } from "@/lib/security/admin-privileges";
 
 export interface GatewayAuthSuccess {
   authorized: true;
@@ -302,49 +303,52 @@ export class GatewayService {
       };
     }
 
-    // 7. Short-Window Rate Limiting (10 req/min)
-    const rateLimit = checkRateLimit(keyRecord.id);
-    if (!rateLimit.allowed) {
-      const statusCode = 429;
-      const errorCode = "API_RATE_LIMITED";
-      await RequestLogRepository.logRequest({
-        requestId,
-        userId: keyRecord.userId,
-        apiKeyId: keyRecord.id,
-        apiKeyPrefix: keyRecord.keyPrefix,
-        apiKeyLastFour: keyRecord.keyLastFour,
-        endpoint,
-        method,
-        statusCode,
-        success: false,
-        latencyMs: Math.max(1, Date.now() - startTime),
-        timestamp: startTime,
-        errorCode,
-      });
+    // 7. Short-Window Rate Limiting (10 req/min for standard users, unrestricted for super-admin)
+    const isUnrestricted = isUnrestrictedAdminUser(keyRecord.userId);
+    if (!isUnrestricted) {
+      const rateLimit = checkRateLimit(keyRecord.id);
+      if (!rateLimit.allowed) {
+        const statusCode = 429;
+        const errorCode = "API_RATE_LIMITED";
+        await RequestLogRepository.logRequest({
+          requestId,
+          userId: keyRecord.userId,
+          apiKeyId: keyRecord.id,
+          apiKeyPrefix: keyRecord.keyPrefix,
+          apiKeyLastFour: keyRecord.keyLastFour,
+          endpoint,
+          method,
+          statusCode,
+          success: false,
+          latencyMs: Math.max(1, Date.now() - startTime),
+          timestamp: startTime,
+          errorCode,
+        });
 
-      return {
-        authorized: false,
-        statusCode,
-        response: NextResponse.json(
-          {
-            success: false,
-            error: {
-              code: errorCode,
-              message: "Short-window rate limit exceeded. Please throttle your requests.",
+        return {
+          authorized: false,
+          statusCode,
+          response: NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: errorCode,
+                message: "Short-window rate limit exceeded. Please throttle your requests.",
+              },
+              meta: { requestId, timestamp: new Date().toISOString() },
             },
-            meta: { requestId, timestamp: new Date().toISOString() },
-          },
-          {
-            status: statusCode,
-            headers: {
-              "X-Request-ID": requestId,
-              "Retry-After": Math.ceil(rateLimit.resetMs / 1000).toString(),
-              "X-RateLimit-Limit": rateLimit.limit.toString(),
-              "X-RateLimit-Remaining": "0",
-            },
-          }
-        ),
-      };
+            {
+              status: statusCode,
+              headers: {
+                "X-Request-ID": requestId,
+                "Retry-After": Math.ceil(rateLimit.resetMs / 1000).toString(),
+                "X-RateLimit-Limit": rateLimit.limit.toString(),
+                "X-RateLimit-Remaining": "0",
+              },
+            }
+          ),
+        };
+      }
     }
 
     // 8. Atomic Lifetime Quota Verification & Reservation (100 request limit)
@@ -436,11 +440,13 @@ export class GatewayService {
       errorCode: null,
     }).catch(() => {});
 
+    const isUnrestricted = isUnrestrictedAdminUser(context.apiKey.userId);
+
     const responseHeaders: Record<string, string> = {
       "X-Request-ID": context.requestId,
-      "X-API-Quota-Limit": quota.limit.toString(),
+      "X-API-Quota-Limit": isUnrestricted ? "UNLIMITED" : quota.limit.toString(),
       "X-API-Quota-Used": quota.count.toString(),
-      "X-API-Quota-Remaining": quota.remaining.toString(),
+      "X-API-Quota-Remaining": isUnrestricted ? "UNLIMITED" : quota.remaining.toString(),
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "private, no-cache, no-store, must-revalidate",
     };
@@ -458,9 +464,9 @@ export class GatewayService {
           apiVersion: "v1",
           snapshotId: context.apiKey.snapshotId || null,
           quota: {
-            limit: quota.limit,
+            limit: isUnrestricted ? "UNLIMITED" : quota.limit,
             used: quota.count,
-            remaining: quota.remaining,
+            remaining: isUnrestricted ? "UNLIMITED" : quota.remaining,
           },
           timestamp: new Date().toISOString(),
           ...extraMeta,

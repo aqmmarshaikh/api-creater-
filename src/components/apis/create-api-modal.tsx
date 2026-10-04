@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { ApiKeyRecord } from "@/types/api-key";
 import { ApiPermission } from "@/types/permissions";
 import { TerminalLoader } from "@/components/ui/terminal-loader";
+import { isUnrestrictedAdminUser } from "@/lib/security/admin-privileges";
 
 interface CreateApiModalProps {
   open: boolean;
@@ -21,6 +22,8 @@ interface CreateApiModalProps {
 export function CreateApiModal({ open, onClose, onSuccess }: CreateApiModalProps) {
   const { user } = useAuth();
   const { error } = useToast();
+
+  const isUnrestricted = isUnrestrictedAdminUser(user?.email) || isUnrestrictedAdminUser(user?.uid);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -73,7 +76,9 @@ export function CreateApiModal({ open, onClose, onSuccess }: CreateApiModalProps
       <DialogHeader>
         <DialogTitle>Create New API Key</DialogTitle>
         <DialogDescription>
-          Generate a secure API key with a 100-request quota and 3-day lifetime expiration.
+          {isUnrestricted
+            ? "Generate an unrestricted super-admin API key with unlimited requests and permanent lifetime."
+            : "Generate a secure API key with a 100-request quota and 3-day lifetime expiration."}
         </DialogDescription>
       </DialogHeader>
 

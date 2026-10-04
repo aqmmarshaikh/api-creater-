@@ -18,6 +18,7 @@ import { RequestLogService } from "@/services/request-log.service";
 import { RequestLogRecord } from "@/types/request-log";
 import { Activity, Clock, Shield, Play, Trash2, ArrowLeft, CheckCircle2, ShieldAlert, FileText, Zap, BarChart2 } from "lucide-react";
 import Link from "next/link";
+import { isUnrestrictedAdminUser } from "@/lib/security/admin-privileges";
 
 export default function ApiDetailPage() {
   const params = useParams();
@@ -231,6 +232,15 @@ export default function ApiDetailPage() {
     );
   }
 
+  const isUnrestricted =
+    Boolean(
+      keyRecord &&
+      (isUnrestrictedAdminUser(keyRecord.userId) ||
+        isUnrestrictedAdminUser(user?.email) ||
+        isUnrestrictedAdminUser(user?.uid) ||
+        keyRecord.requestLimit > 100000)
+    );
+
   const remaining = Math.max(0, keyRecord.requestLimit - keyRecord.requestCount);
   const quotaPercent = Math.min(100, Math.round((keyRecord.requestCount / keyRecord.requestLimit) * 100));
 
@@ -279,10 +289,12 @@ export default function ApiDetailPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             <div className="text-2xl font-bold font-mono">
-              {keyRecord.requestCount} / {keyRecord.requestLimit}
+              {isUnrestricted ? `${keyRecord.requestCount} / Unlimited` : `${keyRecord.requestCount} / ${keyRecord.requestLimit}`}
             </div>
-            <Progress value={quotaPercent} />
-            <p className="text-xs text-muted-foreground">{remaining} requests remaining</p>
+            <Progress value={isUnrestricted ? Math.min(100, keyRecord.requestCount) : quotaPercent} />
+            <p className="text-xs text-muted-foreground">
+              {isUnrestricted ? "Unlimited requests remaining (Super Admin)" : `${remaining} requests remaining`}
+            </p>
           </CardContent>
         </Card>
 
@@ -295,10 +307,10 @@ export default function ApiDetailPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold font-mono text-foreground">
-              {formatTimeRemaining(keyRecord.expiresAt)}
+              {isUnrestricted ? "Never Expires" : formatTimeRemaining(keyRecord.expiresAt)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Expires on {formatDateTime(keyRecord.expiresAt)}
+              {isUnrestricted ? "Permanent Super Admin API Key" : `Expires on ${formatDateTime(keyRecord.expiresAt)}`}
             </p>
           </CardContent>
         </Card>
@@ -311,12 +323,19 @@ export default function ApiDetailPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            <Badge
-              variant={keyRecord.status === "active" ? "success" : "destructive"}
-              className="text-xs uppercase font-mono"
-            >
-              {keyRecord.status}
-            </Badge>
+            <div className="flex items-center gap-2">
+              <Badge
+                variant={keyRecord.status === "active" ? "success" : "destructive"}
+                className="text-xs uppercase font-mono"
+              >
+                {keyRecord.status}
+              </Badge>
+              {isUnrestricted && (
+                <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-xs">
+                  Unrestricted
+                </Badge>
+              )}
+            </div>
             <p className="text-xs text-muted-foreground">
               {keyRecord.permissions.length} granular scopes enabled
             </p>

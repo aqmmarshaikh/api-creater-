@@ -15,6 +15,8 @@ import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 
+import { isUnrestrictedAdminUser } from "@/lib/security/admin-privileges";
+
 interface ApiCardProps {
   apiKey: ApiKeyRecord;
   onUpdated: () => void;
@@ -25,6 +27,12 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
   const { success, error } = useToast();
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [revoking, setRevoking] = useState(false);
+
+  const isUnrestricted =
+    isUnrestrictedAdminUser(apiKey.userId) ||
+    isUnrestrictedAdminUser(user?.email) ||
+    isUnrestrictedAdminUser(user?.uid) ||
+    apiKey.requestLimit > 100000;
 
   const isUsable = apiKey.status === "active";
   const maskedKey = maskApiKey(apiKey.keyPrefix, apiKey.keyLastFour);
@@ -64,6 +72,11 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
               <Badge variant="outline" className="text-[10px] uppercase font-mono">
                 {apiKey.type}
               </Badge>
+              {isUnrestricted && (
+                <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-[10px]">
+                  Unrestricted
+                </Badge>
+              )}
             </div>
             {apiKey.description && (
               <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{apiKey.description}</p>
@@ -118,20 +131,28 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
           <div className="flex items-center justify-between text-xs">
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <Activity className="h-3.5 w-3.5 text-primary" />
-              Request Usage: <strong className="text-foreground">{apiKey.requestCount} / {apiKey.requestLimit}</strong>
+              Request Usage:{" "}
+              <strong className="text-foreground">
+                {isUnrestricted ? `${apiKey.requestCount} / Unlimited` : `${apiKey.requestCount} / ${apiKey.requestLimit}`}
+              </strong>
             </span>
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <Clock className="h-3.5 w-3.5 text-primary" />
-              Expires: <strong className="text-foreground">{isUsable ? remainingTime : "Expired"}</strong>
+              Expires:{" "}
+              <strong className={isUnrestricted ? "text-emerald-500" : "text-foreground"}>
+                {isUnrestricted ? "Never (Super Admin)" : isUsable ? remainingTime : "Expired"}
+              </strong>
             </span>
           </div>
 
           <Progress
-            value={apiKey.requestCount}
-            max={apiKey.requestLimit}
+            value={isUnrestricted ? Math.min(100, apiKey.requestCount) : apiKey.requestCount}
+            max={isUnrestricted ? 100 : apiKey.requestLimit}
             className="h-2 bg-secondary/80"
             indicatorClassName={
-              apiKey.requestCount >= apiKey.requestLimit || !isUsable
+              isUnrestricted
+                ? "bg-emerald-500"
+                : apiKey.requestCount >= apiKey.requestLimit || !isUsable
                 ? "bg-zinc-500"
                 : apiKey.requestCount > 80
                 ? "bg-amber-500"
@@ -141,7 +162,13 @@ export function ApiCard({ apiKey, onUpdated }: ApiCardProps) {
 
           <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
             <span>Created {formatShortDate(apiKey.createdAt)}</span>
-            <span>{isUsable ? `${remainingReqs} requests remaining` : "No requests remaining"}</span>
+            <span>
+              {isUnrestricted
+                ? "Unlimited requests remaining"
+                : isUsable
+                ? `${remainingReqs} requests remaining`
+                : "No requests remaining"}
+            </span>
           </div>
         </div>
       </div>
