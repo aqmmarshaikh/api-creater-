@@ -28,14 +28,20 @@ const DEFAULT_SCOPES: ApiPermission[] = [
 async function handleApiKeyGeneration(
   crawlResult: any,
   effectiveUserId: string,
-  apiName?: string
+  apiName?: string,
+  customPermissions?: ApiPermission[]
 ): Promise<{ apiKeyResult: any; warning: string | null }> {
   try {
+    const grantedPermissions =
+      Array.isArray(customPermissions) && customPermissions.length > 0
+        ? customPermissions
+        : DEFAULT_SCOPES;
+
     const keyResult = await ApiKeyService.createKey(effectiveUserId, {
       name: apiName || `${crawlResult.snapshot.domain} Snapshot API`,
       description: `Temporary Website Intelligence API for ${crawlResult.snapshot.domain}`,
       type: "generic",
-      permissions: DEFAULT_SCOPES,
+      permissions: grantedPermissions,
       websiteId: crawlResult.snapshot.websiteId,
       snapshotId: crawlResult.snapshot.id,
     });
@@ -69,7 +75,7 @@ async function handleApiKeyGeneration(
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { url, userId, maxPages, generateApiKey, apiName } = body;
+    const { url, userId, maxPages, generateApiKey, apiName, permissions } = body;
 
     if (!url || typeof url !== "string") {
       return NextResponse.json(
@@ -124,7 +130,7 @@ export async function POST(request: NextRequest) {
           let keyWarning: string | null = null;
 
           if (generateApiKey) {
-            const keyRes = await handleApiKeyGeneration(crawlResult, effectiveUserId, apiName);
+            const keyRes = await handleApiKeyGeneration(crawlResult, effectiveUserId, apiName, permissions);
             generatedKeyResult = keyRes.apiKeyResult;
             keyWarning = keyRes.warning;
           }
@@ -200,7 +206,7 @@ export async function POST(request: NextRequest) {
     let generatedKeyResult = null;
     let keyWarning: string | null = null;
     if (generateApiKey) {
-      const keyRes = await handleApiKeyGeneration(crawlResult, effectiveUserId, apiName);
+      const keyRes = await handleApiKeyGeneration(crawlResult, effectiveUserId, apiName, permissions);
       generatedKeyResult = keyRes.apiKeyResult;
       keyWarning = keyRes.warning;
     }

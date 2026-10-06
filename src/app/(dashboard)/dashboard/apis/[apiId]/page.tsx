@@ -455,6 +455,11 @@ export default function ApiDetailPage() {
                 <option value="/api/v1/design">GET /api/v1/design (Design Tokens)</option>
                 <option value="/api/v1/seo">GET /api/v1/seo (SEO Meta)</option>
                 <option value="/api/v1/technology">GET /api/v1/technology (Tech Stack)</option>
+                <option value="/api/v1/media">GET /api/v1/media (Media & Assets)</option>
+                <option value="/api/v1/navigation">GET /api/v1/navigation (Navigation & Menus)</option>
+                <option value="/api/v1/responsive">GET /api/v1/responsive (Responsive Breakpoints)</option>
+                <option value="/api/v1/components">GET /api/v1/components (Component Inventory)</option>
+                <option value="/api/v1/knowledge">GET /api/v1/knowledge (Knowledge & Facts)</option>
                 <option value="/api/v1/ask">POST /api/v1/ask (AI Grounded Q&A Query)</option>
               </select>
             </div>

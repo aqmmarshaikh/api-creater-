@@ -133,13 +133,19 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   },
   {
     id: "ai_qna",
-    name: "AI & Natural Language Q&A",
-    description: "Gemini-powered question answering grounded in snapshot data",
+    name: "AI & Natural Language Gateway",
+    description: "Gemini-powered question answering & AI proxy capabilities",
     permissions: [
       {
         id: API_PERMISSIONS.QNA_USE,
         label: "Website Q&A",
         description: "Ask natural language questions answered strictly from website snapshot knowledge.",
+        implemented: true,
+      },
+      {
+        id: API_PERMISSIONS.AI_PROVIDER_CALL,
+        label: "Gemini AI Gateway",
+        description: "Proxy requests to Google Gemini 1.5 Pro/Flash and record telemetry stats.",
         implemented: true,
       },
     ],

@@ -7,9 +7,16 @@ import { cn } from "@/lib/utils/cn";
 export interface PermissionSelectorProps {
   selectedPermissions: string[];
   onChange: (permissions: string[]) => void;
+  groupIds?: string[];
+  maxHeightClass?: string;
 }
 
-export function PermissionSelector({ selectedPermissions, onChange }: PermissionSelectorProps) {
+export function PermissionSelector({
+  selectedPermissions,
+  onChange,
+  groupIds,
+  maxHeightClass = "max-h-[320px]",
+}: PermissionSelectorProps) {
   const togglePermission = (permId: string) => {
     if (selectedPermissions.includes(permId)) {
       onChange(selectedPermissions.filter((p) => p !== permId));
@@ -18,9 +25,14 @@ export function PermissionSelector({ selectedPermissions, onChange }: Permission
     }
   };
 
+  const groupsToRender =
+    groupIds && groupIds.length > 0
+      ? PERMISSION_GROUPS.filter((g) => groupIds.includes(g.id))
+      : PERMISSION_GROUPS;
+
   return (
-    <div className="space-y-4 max-h-[320px] overflow-y-auto pr-1">
-      {PERMISSION_GROUPS.map((group) => (
+    <div className={cn("space-y-4 overflow-y-auto pr-1", maxHeightClass)}>
+      {groupsToRender.map((group) => (
         <div key={group.id} className="rounded-lg border border-border/70 bg-secondary/20 p-3.5">
           <div className="flex items-center justify-between mb-2">
             <h5 className="text-xs font-bold uppercase tracking-wider text-foreground">{group.name}</h5>

@@ -11,6 +11,8 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { CrawlProgressEvent } from "@/types/snapshot";
 import { CrawlProgressView } from "./crawl-progress-view";
+import { PermissionSelector } from "@/components/apis/permission-group";
+import { DEFAULT_TEMPORARY_API_PERMISSIONS } from "@/types/permissions";
 
 interface AnalyzeWebsiteModalProps {
   open: boolean;
@@ -24,6 +26,7 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
 
   const [url, setUrl] = useState("");
   const [generateKey, setGenerateKey] = useState(true);
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>(DEFAULT_TEMPORARY_API_PERMISSIONS);
   const [maxPages, setMaxPages] = useState(5);
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -51,6 +54,11 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim()) return;
+
+    if (generateKey && selectedPermissions.length === 0) {
+      error("Please select at least one permission scope for the API key.");
+      return;
+    }
 
     setLoading(true);
     setCreatedResult(null);
@@ -102,6 +110,7 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
           userId: user?.uid || "dev_local_user",
           maxPages,
           generateApiKey: generateKey,
+          permissions: generateKey ? selectedPermissions : undefined,
           apiName: `${domainName.replace(/^www\./, "")} API`,
         }),
         signal: controller.signal,
@@ -242,6 +251,45 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
                   </label>
                 </div>
               </div>
+
+              {generateKey && (
+                <div className="rounded-lg border border-border/80 bg-secondary/15 p-3.5 space-y-2.5 transition-all">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block">
+                        Website Intelligence Permission Scopes
+                      </label>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Select which data layers this website-bound API key will be authorized to access.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPermissions(DEFAULT_TEMPORARY_API_PERMISSIONS)}
+                        className="text-primary hover:underline font-medium"
+                      >
+                        Select All
+                      </button>
+                      <span className="text-muted-foreground">|</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPermissions([])}
+                        className="text-muted-foreground hover:underline"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  <PermissionSelector
+                    selectedPermissions={selectedPermissions}
+                    onChange={setSelectedPermissions}
+                    groupIds={["website_data", "ai_qna"]}
+                    maxHeightClass="max-h-[190px]"
+                  />
+                </div>
+              )}
 
               <div className="rounded-lg bg-secondary/30 border border-border/60 p-3 text-[11px] text-muted-foreground space-y-1">
                 <div className="flex items-center gap-1.5 font-semibold text-foreground">

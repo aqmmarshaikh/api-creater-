@@ -187,13 +187,22 @@ export class RequestLogRepository {
         q,
         (snap) => {
           const liveList: RequestLogRecord[] = [];
+          const snapIds = new Set<string>();
           snap.forEach((doc) => {
             const data = doc.data() as RequestLogRecord;
             liveList.push(data);
+            snapIds.add(data.requestId);
             if (!memoryLogs.some((l) => l.requestId === data.requestId)) {
               memoryLogs.unshift(data);
             }
           });
+
+          // Remove any deleted error entries from memory cache
+          for (let i = memoryLogs.length - 1; i >= 0; i--) {
+            if (!snapIds.has(memoryLogs[i].requestId) && (memoryLogs[i].statusCode >= 400 || memoryLogs[i].success === false)) {
+              memoryLogs.splice(i, 1);
+            }
+          }
 
           // Merge any recent memory entries for local development
           for (const memLog of memoryLogs) {

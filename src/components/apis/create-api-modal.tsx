@@ -27,7 +27,7 @@ export function CreateApiModal({ open, onClose, onSuccess }: CreateApiModalProps
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [permissions, setPermissions] = useState<string[]>(["generic.read", "website.read"]);
+  const [permissions, setPermissions] = useState<string[]>(["generic.read", "qna.use"]);
   const [loading, setLoading] = useState(false);
   const [validationError, setValidationError] = useState("");
 
@@ -60,7 +60,7 @@ export function CreateApiModal({ open, onClose, onSuccess }: CreateApiModalProps
       // Reset form
       setName("");
       setDescription("");
-      setPermissions(["generic.read", "website.read"]);
+      setPermissions(["generic.read", "qna.use"]);
       onClose();
       onSuccess(res);
     } catch (err: any) {
@@ -101,7 +101,7 @@ export function CreateApiModal({ open, onClose, onSuccess }: CreateApiModalProps
               setName(e.target.value);
               setValidationError("");
             }}
-            placeholder="e.g. Gemini Integration Key, Website Snapshot API"
+            placeholder="e.g. Gemini Gateway Key, Platform Admin API"
             error={validationError}
             disabled={loading}
             maxLength={48}
@@ -122,12 +122,23 @@ export function CreateApiModal({ open, onClose, onSuccess }: CreateApiModalProps
         </div>
 
         <div>
-          <label className="text-xs font-semibold text-foreground mb-1.5 block">
-            Permission Scopes
-          </label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-xs font-semibold text-foreground block">
+              Platform & AI Gateway Scopes
+            </label>
+            <span className="text-[10px] text-muted-foreground">
+              Master Gateway Tier
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mb-2">
+            Grants access to platform endpoints, health checks, and the Gemini AI telemetry gateway. 
+            (To generate an API key tied to a specific website snapshot, use the <span className="text-foreground font-medium">Websites</span> section).
+          </p>
           <PermissionSelector
             selectedPermissions={permissions}
             onChange={setPermissions}
+            groupIds={["generic", "ai_qna"]}
+            maxHeightClass="max-h-[220px]"
           />
         </div>
 
