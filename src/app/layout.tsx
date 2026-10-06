@@ -4,7 +4,6 @@ import { AuthProvider } from "@/context/auth-context";
 import { ToastProvider } from "@/components/ui/toast";
 import { ThemeProvider } from "@/context/theme-context";
 import { LoadingProvider } from "@/context/loading-context";
-import { TechyMascot } from "@/components/mascot/techy-mascot";
 
 export const metadata: Metadata = {
   title: "TechyBoy API Platform — SaaS Developer Infrastructure",
@@ -68,7 +67,6 @@ export default function RootLayout({
             <LoadingProvider>
               <AuthProvider>
                 {children}
-                <TechyMascot />
               </AuthProvider>
             </LoadingProvider>
           </ToastProvider>
