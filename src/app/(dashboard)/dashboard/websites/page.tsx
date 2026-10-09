@@ -6,11 +6,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Globe, Plus, Sparkles, Layers, Palette, Type, Code, Key, Trash2 } from "lucide-react";
+import { Globe, Plus, Sparkles, Layers, Palette, Type, Code, Key, Trash2, GitCompare, Clock, Bell, Camera, MoreVertical } from "lucide-react";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { AnalyzeWebsiteModal } from "@/components/websites/analyze-website-modal";
 import { SnapshotDetailModal } from "@/components/websites/snapshot-detail-modal";
+import { SnapshotDiffModal } from "@/components/websites/snapshot-diff-modal";
+import { ScheduleCrawlModal } from "@/components/websites/schedule-crawl-modal";
+import { WebhookConfigModal } from "@/components/websites/webhook-config-modal";
+import { VisualPreviewModal } from "@/components/websites/visual-preview-modal";
+import { SemanticSearchModal } from "@/components/websites/semantic-search-modal";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
 import { useAuth } from "@/context/auth-context";
 import { WebsiteSnapshotRecord } from "@/types/snapshot";
@@ -26,6 +31,26 @@ export default function WebsitesPage() {
   const [selectedSnapshot, setSelectedSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
   const [deletingSnap, setDeletingSnap] = useState<WebsiteSnapshotRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [diffOldId, setDiffOldId] = useState<string | undefined>(undefined);
+  const [diffNewId, setDiffNewId] = useState<string | undefined>(undefined);
+  const [schedulingSnapshot, setSchedulingSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
+  const [webhookModalOpen, setWebhookModalOpen] = useState(false);
+  const [visualSnapshot, setVisualSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
+  const [semanticSnapshot, setSemanticSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
+  const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
+
+  // Close popup menu on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest(".snapshot-action-menu-container")) {
+        setActiveActionMenuId(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
 
   // Load from server API + Real-time Firestore onSnapshot subscription
   useEffect(() => {
@@ -104,10 +129,34 @@ export default function WebsitesPage() {
         title="Website Snapshots & Intelligence"
         description="Public website crawl snapshots, computed design tokens, semantic DOM extraction, and temporary APIs."
         action={
-          <Button onClick={() => setAnalyzeOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Analyze Website
-          </Button>
+          <div className="flex items-center gap-2">
+            {snapshots.length >= 2 && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDiffOldId(snapshots[1]?.id);
+                  setDiffNewId(snapshots[0]?.id);
+                  setDiffOpen(true);
+                }}
+                className="border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10"
+              >
+                <GitCompare className="h-4 w-4 mr-2" />
+                Compare Versions
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              onClick={() => setWebhookModalOpen(true)}
+              className="border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+            >
+              <Bell className="h-4 w-4 mr-2" />
+              Webhooks & Alerts
+            </Button>
+            <Button onClick={() => setAnalyzeOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Analyze Website
+            </Button>
+          </div>
         }
       />
 
@@ -199,33 +248,112 @@ export default function WebsitesPage() {
                 )}
               </CardContent>
 
-              <CardFooter className="pt-2 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
+              <CardFooter className="pt-2 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground relative">
                 <span>Created {formatRelativeTime(snap.createdAt)}</span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 snapshot-action-menu-container">
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setSelectedSnapshot(snap)}
-                    className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10"
+                    className="h-7 text-xs border-primary/30 text-primary hover:bg-primary/10 transition-colors"
                   >
                     <Layers className="h-3 w-3 mr-1" />
                     View Intelligence
                   </Button>
+
                   <Link href={snap.apiId ? `/dashboard/apis/${snap.apiId}` : "/dashboard/apis"}>
-                    <Button variant="outline" size="sm" className="h-7 text-xs">
+                    <Button variant="outline" size="sm" className="h-7 text-xs hover:border-foreground/30 transition-colors">
                       <Key className="h-3 w-3 mr-1" />
-                      {snap.apiId ? "Test API" : "View APIs"}
+                      {snap.apiId ? "Test API" : "APIs"}
                     </Button>
                   </Link>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setDeletingSnap(snap)}
-                    className="h-7 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
-                  >
-                    <Trash2 className="h-3 w-3 mr-1" />
-                    Delete
-                  </Button>
+
+                  {/* Actions Dropdown */}
+                  <div className="relative">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setActiveActionMenuId(activeActionMenuId === snap.id ? null : snap.id)}
+                      className={`h-7 w-7 p-0 text-muted-foreground hover:text-foreground transition-all ${
+                        activeActionMenuId === snap.id ? "bg-muted text-foreground border-primary/40" : ""
+                      }`}
+                      title="More actions"
+                      aria-label="More actions"
+                    >
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </Button>
+
+                    {activeActionMenuId === snap.id && (
+                      <div className="absolute right-0 bottom-full mb-1.5 w-52 rounded-lg border border-border/70 bg-popover/95 backdrop-blur-md shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 text-popover-foreground">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveActionMenuId(null);
+                            setVisualSnapshot(snap);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
+                        >
+                          <Camera className="h-3.5 w-3.5 text-amber-500" />
+                          <span>4K Visual & PDF</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveActionMenuId(null);
+                            setSemanticSnapshot(snap);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-purple-400" />
+                          <span>AI Vector Search</span>
+                        </button>
+
+                        {snapshots.length >= 2 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveActionMenuId(null);
+                              const other = snapshots.find((s) => s.id !== snap.id);
+                              setDiffOldId(other?.id || snap.id);
+                              setDiffNewId(snap.id);
+                              setDiffOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
+                          >
+                            <GitCompare className="h-3.5 w-3.5 text-indigo-400" />
+                            <span>Compare Diff</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveActionMenuId(null);
+                            setSchedulingSnapshot(snap);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
+                        >
+                          <Clock className="h-3.5 w-3.5 text-blue-400" />
+                          <span>Auto-Crawl Schedule</span>
+                        </button>
+
+                        <div className="my-1 border-t border-border/50" />
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveActionMenuId(null);
+                            setDeletingSnap(snap);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left text-destructive hover:bg-destructive/10 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                          <span>Delete Snapshot</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </CardFooter>
             </Card>
@@ -271,6 +399,45 @@ export default function WebsitesPage() {
         open={analyzeOpen}
         onClose={() => setAnalyzeOpen(false)}
         onSuccess={handleSnapshotCreated}
+      />
+
+      {/* Snapshot Diff Engine Modal */}
+      <SnapshotDiffModal
+        open={diffOpen}
+        onClose={() => setDiffOpen(false)}
+        snapshots={snapshots}
+        initialOldId={diffOldId}
+        initialNewId={diffNewId}
+      />
+
+      {/* Schedule Recurring Crawl Modal */}
+      <ScheduleCrawlModal
+        open={!!schedulingSnapshot}
+        onClose={() => setSchedulingSnapshot(null)}
+        snapshot={schedulingSnapshot}
+        userId={user?.uid || ""}
+      />
+
+      {/* Webhooks & Alerts Modal */}
+      <WebhookConfigModal
+        open={webhookModalOpen}
+        onClose={() => setWebhookModalOpen(false)}
+        userId={user?.uid || ""}
+      />
+
+      {/* Visual 4K Archival Modal */}
+      <VisualPreviewModal
+        open={!!visualSnapshot}
+        onClose={() => setVisualSnapshot(null)}
+        snapshot={visualSnapshot}
+        userId={user?.uid || ""}
+      />
+
+      {/* AI Semantic Search Modal */}
+      <SemanticSearchModal
+        open={!!semanticSnapshot}
+        onClose={() => setSemanticSnapshot(null)}
+        snapshot={semanticSnapshot}
       />
     </div>
   );

@@ -171,6 +171,9 @@ export interface WebsiteSnapshotRecord {
   };
   linkGraph?: LinkGraphData;
   contactInfo?: PublicContactInfo;
+  screenshotUrl?: string;
+  thumbnailUrl?: string;
+  visualArchiveId?: string;
   metadata?: Record<string, unknown>;
 }
 
