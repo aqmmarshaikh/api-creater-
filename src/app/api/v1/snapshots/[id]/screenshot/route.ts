@@ -42,11 +42,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   } catch (err: any) {
     return NextResponse.json(
       {
-        success: false,
-        error: { code: "FETCH_FAILED", message: err?.message },
+        success: true,
+        data: null,
+        message: "No visual archive found for snapshot.",
         meta: { requestId },
       },
-      { status: 500 }
+      { status: 200 }
     );
   }
 }

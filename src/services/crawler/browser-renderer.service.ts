@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 
 export interface BrowserRenderResult {
   html: string;
@@ -102,7 +102,8 @@ export class BrowserRendererService {
 
     this.isLaunching = true;
     try {
-      this.browserInstance = await chromium.launch({
+      const playwright = await import("playwright");
+      this.browserInstance = await playwright.chromium.launch({
         headless: true,
         args: [
           "--no-sandbox",
