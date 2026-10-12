@@ -17,9 +17,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   const snapshotId = params.id;
   const { searchParams } = new URL(request.url);
   const userId = searchParams.get("userId") || "dashboard_user";
+  const pageUrl = searchParams.get("pageUrl") || undefined;
+  const pageId = searchParams.get("pageId") || undefined;
 
   try {
-    let visual = await VisualArchiveService.getSnapshotVisual(snapshotId);
+    let visual = await VisualArchiveService.getSnapshotVisual(snapshotId, pageUrl, pageId);
     let pdfBase64 = visual?.pdfBase64;
 
     if (!pdfBase64 && visual?.screenshotUrl) {
@@ -32,6 +34,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       visual = await VisualArchiveService.captureSnapshotVisuals(snapshotId, userId, {
         generatePdf: true,
         quality: "standard",
+        pageUrl,
+        pageId,
       });
       pdfBase64 = visual?.pdfBase64;
     }
@@ -44,8 +48,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     const pdfBuffer = Buffer.from(pdfBase64, "base64");
+    const pageSlug = pageId ? `_${pageId.slice(-6)}` : "";
     const safeDomain = (visual?.domain || "snapshot").replace(/[^a-zA-Z0-9.-]/g, "_");
-    const filename = `${safeDomain}_archival_snapshot.pdf`;
+    const filename = `${safeDomain}${pageSlug}_archival_snapshot.pdf`;
 
     return new NextResponse(pdfBuffer, {
       status: 200,

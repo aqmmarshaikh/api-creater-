@@ -18,9 +18,12 @@ interface RouteParams {
 export async function GET(request: NextRequest, { params }: RouteParams) {
   const snapshotId = params.id;
   const requestId = `scr_${Date.now()}`;
+  const { searchParams } = new URL(request.url);
+  const pageUrl = searchParams.get("pageUrl") || undefined;
+  const pageId = searchParams.get("pageId") || undefined;
 
   try {
-    const visual = await VisualArchiveService.getSnapshotVisual(snapshotId);
+    const visual = await VisualArchiveService.getSnapshotVisual(snapshotId, pageUrl, pageId);
 
     if (!visual) {
       return NextResponse.json(
@@ -83,12 +86,17 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       userId = body.userId;
     }
 
+    const pageUrl = body.pageUrl || undefined;
+    const pageId = body.pageId || undefined;
+
     const visualRecord = await VisualArchiveService.captureSnapshotVisuals(snapshotId, userId, {
       quality: body.quality || "4k",
       format: body.format || "png",
       fullPage: body.fullPage !== false,
       generatePdf: body.generatePdf === true,
       waitForTimeoutMs: Math.min(Math.max(500, Number(body.waitForTimeoutMs) || 1500), 10000),
+      pageUrl,
+      pageId,
     });
 
     return NextResponse.json({

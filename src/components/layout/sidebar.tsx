@@ -18,6 +18,9 @@ import {
   Github,
   FlaskConical,
   MessageSquareText,
+  Camera,
+  GitCompare,
+  Clock,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -33,6 +36,9 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
     { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
     { name: "API Keys", href: "/dashboard/apis", icon: Key },
     { name: "Websites", href: "/dashboard/websites", icon: Globe },
+    { name: "4K Visual & PDF", href: "/dashboard/visuals", icon: Camera },
+    { name: "Compare Diff", href: "/dashboard/diff", icon: GitCompare },
+    { name: "Auto-Crawl Schedule", href: "/dashboard/schedules", icon: Clock },
     { name: "Logs", href: "/dashboard/logs", icon: FileText },
     { name: "Usage", href: "/dashboard/usage", icon: Activity },
     { name: "AI Question Answers", href: "/dashboard/ai-qa", icon: MessageSquareText },

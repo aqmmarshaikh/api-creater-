@@ -38,11 +38,17 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const { searchParams } = new URL(request.url);
+  const includeRuns = searchParams.get("includeRuns") === "true";
+
   try {
     const schedules = await ScheduleService.getUserSchedules(userId);
+    const runs = includeRuns ? await ScheduleService.getUserRuns(userId) : undefined;
+
     return NextResponse.json({
       success: true,
       data: schedules,
+      runs,
       meta: {
         total: schedules.length,
         requestId,

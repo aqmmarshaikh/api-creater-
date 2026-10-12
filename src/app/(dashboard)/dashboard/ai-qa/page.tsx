@@ -87,12 +87,16 @@ export default function AiQaPage() {
     const unsubscribe = SnapshotDataService.subscribeUserSnapshots(
       user.uid,
       (liveSnapshots) => {
-        if (isMounted && liveSnapshots.length > 0) {
+        if (isMounted) {
           setSnapshots(liveSnapshots);
-          const match = querySnapId && liveSnapshots.find((s: any) => s.id === querySnapId);
-          setSelectedSnapshotId((prev) => prev || (match ? match.id : liveSnapshots[0].id));
+          if (liveSnapshots.length > 0) {
+            const match = querySnapId && liveSnapshots.find((s: any) => s.id === querySnapId);
+            setSelectedSnapshotId((prev) => prev || (match ? match.id : liveSnapshots[0].id));
+          } else {
+            setSelectedSnapshotId("");
+          }
+          setLoadingSnapshots(false);
         }
-        if (isMounted) setLoadingSnapshots(false);
       },
       (err) => {
         console.warn("[AiQaPage] Real-time notice:", err);

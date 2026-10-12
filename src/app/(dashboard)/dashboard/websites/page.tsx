@@ -11,18 +11,16 @@ import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } fr
 import { useToast } from "@/components/ui/toast";
 import { AnalyzeWebsiteModal } from "@/components/websites/analyze-website-modal";
 import { SnapshotDetailModal } from "@/components/websites/snapshot-detail-modal";
-import { SnapshotDiffModal } from "@/components/websites/snapshot-diff-modal";
-import { ScheduleCrawlModal } from "@/components/websites/schedule-crawl-modal";
 import { WebhookConfigModal } from "@/components/websites/webhook-config-modal";
-import { VisualPreviewModal } from "@/components/websites/visual-preview-modal";
-import { SemanticSearchModal } from "@/components/websites/semantic-search-modal";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
 import { useAuth } from "@/context/auth-context";
 import { WebsiteSnapshotRecord } from "@/types/snapshot";
 import { formatRelativeTime } from "@/lib/utils/time";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export default function WebsitesPage() {
+  const router = useRouter();
   const { user } = useAuth();
   const { success, error } = useToast();
   const [snapshots, setSnapshots] = useState<WebsiteSnapshotRecord[]>([]);
@@ -31,13 +29,7 @@ export default function WebsitesPage() {
   const [selectedSnapshot, setSelectedSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
   const [deletingSnap, setDeletingSnap] = useState<WebsiteSnapshotRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [diffOpen, setDiffOpen] = useState(false);
-  const [diffOldId, setDiffOldId] = useState<string | undefined>(undefined);
-  const [diffNewId, setDiffNewId] = useState<string | undefined>(undefined);
-  const [schedulingSnapshot, setSchedulingSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
   const [webhookModalOpen, setWebhookModalOpen] = useState(false);
-  const [visualSnapshot, setVisualSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
-  const [semanticSnapshot, setSemanticSnapshot] = useState<WebsiteSnapshotRecord | null>(null);
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
 
   // Close popup menu on outside click
@@ -79,10 +71,10 @@ export default function WebsitesPage() {
     const unsubscribe = SnapshotDataService.subscribeUserSnapshots(
       user.uid,
       (liveSnapshots) => {
-        if (isMounted && liveSnapshots.length > 0) {
+        if (isMounted) {
           setSnapshots(liveSnapshots);
+          setLoading(false);
         }
-        if (isMounted) setLoading(false);
       },
       (err) => {
         console.warn("[WebsitesPage] Realtime subscription notice:", err);
@@ -134,9 +126,7 @@ export default function WebsitesPage() {
               <Button
                 variant="outline"
                 onClick={() => {
-                  setDiffOldId(snapshots[1]?.id);
-                  setDiffNewId(snapshots[0]?.id);
-                  setDiffOpen(true);
+                  router.push(`/dashboard/diff?snapshotId=${snapshots[0]?.id}`);
                 }}
                 className="border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10"
               >
@@ -289,7 +279,7 @@ export default function WebsitesPage() {
                           type="button"
                           onClick={() => {
                             setActiveActionMenuId(null);
-                            setVisualSnapshot(snap);
+                            router.push(`/dashboard/visuals?snapshotId=${snap.id}`);
                           }}
                           className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
                         >
@@ -297,27 +287,13 @@ export default function WebsitesPage() {
                           <span>4K Visual & PDF</span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveActionMenuId(null);
-                            setSemanticSnapshot(snap);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
-                        >
-                          <Sparkles className="h-3.5 w-3.5 text-purple-400" />
-                          <span>AI Vector Search</span>
-                        </button>
 
                         {snapshots.length >= 2 && (
                           <button
                             type="button"
                             onClick={() => {
                               setActiveActionMenuId(null);
-                              const other = snapshots.find((s) => s.id !== snap.id);
-                              setDiffOldId(other?.id || snap.id);
-                              setDiffNewId(snap.id);
-                              setDiffOpen(true);
+                              router.push(`/dashboard/diff?snapshotId=${snap.id}`);
                             }}
                             className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
                           >
@@ -330,7 +306,7 @@ export default function WebsitesPage() {
                           type="button"
                           onClick={() => {
                             setActiveActionMenuId(null);
-                            setSchedulingSnapshot(snap);
+                            router.push(`/dashboard/schedules?snapshotId=${snap.id}`);
                           }}
                           className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
                         >
@@ -401,43 +377,11 @@ export default function WebsitesPage() {
         onSuccess={handleSnapshotCreated}
       />
 
-      {/* Snapshot Diff Engine Modal */}
-      <SnapshotDiffModal
-        open={diffOpen}
-        onClose={() => setDiffOpen(false)}
-        snapshots={snapshots}
-        initialOldId={diffOldId}
-        initialNewId={diffNewId}
-      />
-
-      {/* Schedule Recurring Crawl Modal */}
-      <ScheduleCrawlModal
-        open={!!schedulingSnapshot}
-        onClose={() => setSchedulingSnapshot(null)}
-        snapshot={schedulingSnapshot}
-        userId={user?.uid || ""}
-      />
-
       {/* Webhooks & Alerts Modal */}
       <WebhookConfigModal
         open={webhookModalOpen}
         onClose={() => setWebhookModalOpen(false)}
         userId={user?.uid || ""}
-      />
-
-      {/* Visual 4K Archival Modal */}
-      <VisualPreviewModal
-        open={!!visualSnapshot}
-        onClose={() => setVisualSnapshot(null)}
-        snapshot={visualSnapshot}
-        userId={user?.uid || ""}
-      />
-
-      {/* AI Semantic Search Modal */}
-      <SemanticSearchModal
-        open={!!semanticSnapshot}
-        onClose={() => setSemanticSnapshot(null)}
-        snapshot={semanticSnapshot}
       />
     </div>
   );

@@ -193,4 +193,17 @@ export class AiAnalysisRepository {
 
     return [];
   }
+
+  /**
+   * Clear in-memory caches for a deleted snapshot.
+   */
+  static deleteBySnapshot(snapshotId: string): void {
+    memoryArtifacts.delete(snapshotId);
+    memoryFacts.delete(snapshotId);
+    for (const [jobId, job] of Array.from(memoryJobs.entries())) {
+      if (job.snapshotId === snapshotId) {
+        memoryJobs.delete(jobId);
+      }
+    }
+  }
 }

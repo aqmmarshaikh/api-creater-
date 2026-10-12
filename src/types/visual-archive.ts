@@ -9,12 +9,16 @@ export interface CaptureVisualOptions {
   waitForTimeoutMs?: number;
   viewportWidth?: number;
   viewportHeight?: number;
+  pageId?: string;
+  pageUrl?: string;
 }
 
 export interface VisualArchiveRecord {
   id: string;
   userId: string;
   snapshotId: string;
+  pageId?: string;
+  pageUrl?: string;
   url: string;
   domain: string;
   pageTitle?: string;

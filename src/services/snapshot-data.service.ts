@@ -190,16 +190,19 @@ export class SnapshotDataService {
         q,
         (snap) => {
           const liveList: WebsiteSnapshotRecord[] = [];
+          const firestoreIds = new Set<string>();
+
           snap.forEach((d) => {
             const data = d.data() as WebsiteSnapshotRecord;
             liveList.push(data);
+            firestoreIds.add(data.id);
             memorySnapshots.set(data.id, data);
           });
 
-          // Merge any recent memory snapshots
-          for (const memSnap of Array.from(memorySnapshots.values())) {
-            if (memSnap.userId === userId && !liveList.some((s) => s.id === memSnap.id)) {
-              liveList.push(memSnap);
+          // Purge deleted snapshots from memory cache so they never resurrect
+          for (const [id, memSnap] of Array.from(memorySnapshots.entries())) {
+            if (memSnap.userId === userId && !firestoreIds.has(id)) {
+              memorySnapshots.delete(id);
             }
           }
 
@@ -322,7 +325,7 @@ export class SnapshotDataService {
             const adminDb = getAdminFirestore();
             const snaps = await adminDb.collection("page_snapshots")
               .where("snapshotId", "==", snapshotId)
-              .limit(Math.min(limitCount, 100))
+              .limit(Math.min(limitCount, 500))
               .get();
             const pages = snaps.docs.map((d) => d.data() as PageSnapshotRecord);
             if (pages.length > 0) {
@@ -340,7 +343,7 @@ export class SnapshotDataService {
         const q = query(
           collection(db, "page_snapshots"),
           where("snapshotId", "==", snapshotId),
-          firestoreLimit(Math.min(limitCount, 100))
+          firestoreLimit(Math.min(limitCount, 500))
         );
         const snaps = await getDocs(q);
         const pages = snaps.docs.map((d) => d.data() as PageSnapshotRecord);
@@ -377,24 +380,88 @@ export class SnapshotDataService {
   }
 
   /**
-   * Delete a website snapshot and its associated page snapshots permanently.
+   * Delete a website snapshot and its associated page snapshots, AI data, and linked API keys permanently.
    */
   static async deleteSnapshot(snapshotId: string, userId: string): Promise<void> {
     memorySnapshots.delete(snapshotId);
     memoryPages.delete(snapshotId);
+    AiAnalysisRepository.deleteBySnapshot(snapshotId);
 
     try {
+      // 1. Retrieve snapshot metadata first to identify linked apiId & websiteId
+      let linkedWebsiteId: string | undefined;
+      let linkedApiId: string | undefined;
+
+      const cached = memorySnapshots.get(snapshotId);
+      if (cached) {
+        linkedWebsiteId = cached.websiteId;
+        linkedApiId = cached.apiId;
+      }
+
       let deletedViaAdmin = false;
       if (typeof window === "undefined") {
         const { getAdminFirestore, hasAdminCredentials } = await import("@/lib/firebase/admin");
         if (hasAdminCredentials()) {
           try {
             const adminDb = getAdminFirestore();
+
+            // Fetch snapshot doc if metadata not yet resolved
+            if (!linkedWebsiteId || !linkedApiId) {
+              const snapDoc = await adminDb.collection("website_snapshots").doc(snapshotId).get();
+              if (snapDoc.exists) {
+                const sData = snapDoc.data();
+                linkedWebsiteId = linkedWebsiteId || sData?.websiteId;
+                linkedApiId = linkedApiId || sData?.apiId;
+              }
+            }
+
+            // A. Delete main snapshot doc
             await adminDb.collection("website_snapshots").doc(snapshotId).delete();
+
+            // B. Delete page snapshots
             const pagesSnap = await adminDb.collection("page_snapshots").where("snapshotId", "==", snapshotId).get();
-            const batch = adminDb.batch();
-            pagesSnap.docs.forEach((d) => batch.delete(d.ref));
-            await batch.commit();
+            if (!pagesSnap.empty) {
+              const batch = adminDb.batch();
+              pagesSnap.docs.forEach((d) => batch.delete(d.ref));
+              await batch.commit();
+            }
+
+            // C. Delete AI artifacts & facts
+            try {
+              const aiSnap = await adminDb.collection("ai_analyses").where("snapshotId", "==", snapshotId).get();
+              if (!aiSnap.empty) {
+                const aiBatch = adminDb.batch();
+                aiSnap.docs.forEach((d) => aiBatch.delete(d.ref));
+                await aiBatch.commit();
+              }
+              const factsSnap = await adminDb.collection("knowledge_facts").where("snapshotId", "==", snapshotId).get();
+              if (!factsSnap.empty) {
+                const fBatch = adminDb.batch();
+                factsSnap.docs.forEach((d) => fBatch.delete(d.ref));
+                await fBatch.commit();
+              }
+            } catch (aiErr) {
+              console.warn("[SnapshotDataService.deleteSnapshot] Admin AI cleanup notice:", aiErr);
+            }
+
+            // D. CASCADE DELETE API KEYS: Purge all keys linked to this snapshot
+            const keyIdsToDelete = new Set<string>();
+            if (linkedApiId) keyIdsToDelete.add(linkedApiId);
+
+            const bySnap = await adminDb.collection("apiKeys").where("snapshotId", "==", snapshotId).get();
+            bySnap.forEach((d) => keyIdsToDelete.add(d.id));
+
+            if (linkedWebsiteId) {
+              const byWeb = await adminDb.collection("apiKeys").where("websiteId", "==", linkedWebsiteId).get();
+              byWeb.forEach((d) => keyIdsToDelete.add(d.id));
+            }
+            const byWebSnapshotId = await adminDb.collection("apiKeys").where("websiteId", "==", snapshotId).get();
+            byWebSnapshotId.forEach((d) => keyIdsToDelete.add(d.id));
+
+            for (const kId of Array.from(keyIdsToDelete)) {
+              await adminDb.collection("apiKeys").doc(kId).delete().catch(() => {});
+            }
+
             deletedViaAdmin = true;
           } catch (adminErr) {
             console.warn("[SnapshotDataService] Admin deleteSnapshot failed, falling back to client SDK:", adminErr);
@@ -403,18 +470,62 @@ export class SnapshotDataService {
       }
 
       if (!deletedViaAdmin && db) {
+        // Fetch snapshot doc if needed on client
+        if (!linkedWebsiteId || !linkedApiId) {
+          try {
+            const snapDoc = await getDoc(doc(db, "website_snapshots", snapshotId));
+            if (snapDoc.exists()) {
+              const sData = snapDoc.data();
+              linkedWebsiteId = linkedWebsiteId || sData?.websiteId;
+              linkedApiId = linkedApiId || sData?.apiId;
+            }
+          } catch (e) {
+            console.warn("[SnapshotDataService.deleteSnapshot] Client metadata lookup notice:", e);
+          }
+        }
+
         // 1. Delete main snapshot doc
         const snapRef = doc(db, "website_snapshots", snapshotId);
-        await deleteDoc(snapRef);
+        await deleteDoc(snapRef).catch(() => {});
 
         // 2. Delete page snapshots docs
-        const q = query(
-          collection(db, "page_snapshots"),
-          where("snapshotId", "==", snapshotId)
-        );
-        const pagesSnap = await getDocs(q);
-        for (const pageDoc of pagesSnap.docs) {
-          await deleteDoc(pageDoc.ref);
+        try {
+          const q = query(
+            collection(db, "page_snapshots"),
+            where("snapshotId", "==", snapshotId)
+          );
+          const pagesSnap = await getDocs(q);
+          for (const pageDoc of pagesSnap.docs) {
+            await deleteDoc(pageDoc.ref).catch(() => {});
+          }
+        } catch (pErr) {
+          console.warn("[SnapshotDataService.deleteSnapshot] Client page snapshots delete notice:", pErr);
+        }
+
+        // 3. CASCADE DELETE API KEYS on client
+        try {
+          const keyIdsToDelete = new Set<string>();
+          if (linkedApiId) keyIdsToDelete.add(linkedApiId);
+
+          const qKeysSnap = query(collection(db, "apiKeys"), where("snapshotId", "==", snapshotId));
+          const snapKeys = await getDocs(qKeysSnap);
+          snapKeys.forEach((d) => keyIdsToDelete.add(d.id));
+
+          if (linkedWebsiteId) {
+            const qKeysWeb = query(collection(db, "apiKeys"), where("websiteId", "==", linkedWebsiteId));
+            const webKeys = await getDocs(qKeysWeb);
+            webKeys.forEach((d) => keyIdsToDelete.add(d.id));
+          }
+
+          const qKeysWebSnap = query(collection(db, "apiKeys"), where("websiteId", "==", snapshotId));
+          const webSnapKeys = await getDocs(qKeysWebSnap);
+          webSnapKeys.forEach((d) => keyIdsToDelete.add(d.id));
+
+          for (const kId of Array.from(keyIdsToDelete)) {
+            await deleteDoc(doc(db, "apiKeys", kId)).catch(() => {});
+          }
+        } catch (kErr) {
+          console.warn("[SnapshotDataService.deleteSnapshot] Client apiKeys delete notice:", kErr);
         }
       }
     } catch (e) {

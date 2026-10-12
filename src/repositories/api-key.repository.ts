@@ -413,11 +413,32 @@ export class ApiKeyRepository {
   }
 
   /**
-   * Revokes and deletes an API key permanently from database
+   * Revokes and deletes an API key permanently from database, cascading to linked website snapshots.
    */
   static async revokeKey(keyId: string, userId: string): Promise<boolean> {
+    // 1. In browser environments, call the server route for authoritative, credentialed cascade deletion
+    if (typeof window !== "undefined") {
+      try {
+        const res = await fetch(`/api/v1/apis?id=${encodeURIComponent(keyId)}&userId=${encodeURIComponent(userId)}`, {
+          method: "DELETE",
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success) {
+            return true;
+          }
+        }
+      } catch (fetchErr) {
+        console.warn("[ApiKeyRepository.revokeKey] Server delete call notice, falling back to direct Firestore:", fetchErr);
+      }
+    }
+
     const key = await this.getById(keyId, userId);
     if (!key) throw new Error("API key not found or unauthorized.");
+
+    const targetSnapshotIds = new Set<string>();
+    if (key.snapshotId) targetSnapshotIds.add(key.snapshotId);
+    if (key.websiteId && key.websiteId.startsWith("snap_")) targetSnapshotIds.add(key.websiteId);
 
     let deletedViaAdmin = false;
     if (typeof window === "undefined") {
@@ -425,6 +446,16 @@ export class ApiKeyRepository {
       if (hasAdminCredentials()) {
         try {
           const adminDb = getAdminFirestore();
+
+          // Find any snapshots linked via apiId or websiteId
+          const snapByApi = await adminDb.collection("website_snapshots").where("apiId", "==", keyId).get();
+          snapByApi.forEach((d) => targetSnapshotIds.add(d.id));
+
+          if (key.websiteId) {
+            const snapByWeb = await adminDb.collection("website_snapshots").where("websiteId", "==", key.websiteId).get();
+            snapByWeb.forEach((d) => targetSnapshotIds.add(d.id));
+          }
+
           await adminDb.collection("apiKeys").doc(keyId).delete();
           deletedViaAdmin = true;
         } catch (adminErr) {
@@ -434,13 +465,28 @@ export class ApiKeyRepository {
     }
 
     if (!deletedViaAdmin && db) {
+      try {
+        const qSnapByApi = query(collection(db, "website_snapshots"), where("apiId", "==", keyId));
+        const apiSnaps = await getDocs(qSnapByApi);
+        apiSnaps.forEach((d) => targetSnapshotIds.add(d.id));
+
+        if (key.websiteId) {
+          const qSnapByWeb = query(collection(db, "website_snapshots"), where("websiteId", "==", key.websiteId));
+          const webSnaps = await getDocs(qSnapByWeb);
+          webSnaps.forEach((d) => targetSnapshotIds.add(d.id));
+        }
+      } catch (qErr) {
+        console.warn("[ApiKeyRepository.revokeKey] Client snapshot lookup notice:", qErr);
+      }
+
       const ref = doc(db, "apiKeys", keyId);
       await deleteDoc(ref);
     }
 
-    if (key.snapshotId) {
+    // Cascade delete any discovered snapshots
+    for (const snapId of Array.from(targetSnapshotIds)) {
       try {
-        await SnapshotDataService.deleteSnapshot(key.snapshotId, userId);
+        await SnapshotDataService.deleteSnapshot(snapId, userId);
       } catch (e) {
         console.warn("[ApiKeyRepository.revokeKey] Snapshot cleanup warning:", e);
       }

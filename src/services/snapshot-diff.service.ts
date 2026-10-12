@@ -35,10 +35,16 @@ function formatTimeDifference(msOld: number, msNew: number): string {
   return "Less than a minute apart";
 }
 
+// In-memory diff cache to make repeated comparisons instantaneous (1ms)
+const memoryDiffCache = new Map<string, { report: SnapshotDiffReport; cachedAt: number }>();
+
 // Regex to discover prices in text snippets
 const PRICE_REGEX = /(?:₹|\$|€|£|Rs\.?)\s*[\d,]+(?:\.\d{2})?/gi;
 
 function extractPricesFromText(text: string): string[] {
+  if (!text || (!text.includes("$") && !text.includes("₹") && !text.includes("€") && !text.includes("£") && !text.toLowerCase().includes("rs"))) {
+    return [];
+  }
   const matches = text.match(PRICE_REGEX);
   return matches ? Array.from(new Set(matches.map((m) => m.trim()))) : [];
 }
@@ -60,10 +66,19 @@ export class SnapshotDiffService {
       throw new Error("Cannot diff identical snapshot IDs. Please select two distinct snapshots.");
     }
 
-    // 1. Fetch both snapshot records
-    const [oldSnap, newSnap] = await Promise.all([
+    // Fast in-memory cache check (cached for up to 5 minutes)
+    const cacheKey = `${oldSnapshotId}_${newSnapshotId}_${options?.generateAiSummary ? "ai" : "no_ai"}`;
+    const cachedEntry = memoryDiffCache.get(cacheKey);
+    if (cachedEntry && Date.now() - cachedEntry.cachedAt < 5 * 60 * 1000) {
+      return cachedEntry.report;
+    }
+
+    // 1 & 2. High-performance concurrent fetching: Fetch both snapshots & all pages in parallel!
+    const [oldSnap, newSnap, oldPages, newPages] = await Promise.all([
       SnapshotDataService.getSnapshot(oldSnapshotId),
       SnapshotDataService.getSnapshot(newSnapshotId),
+      SnapshotDataService.getPages(oldSnapshotId, 500),
+      SnapshotDataService.getPages(newSnapshotId, 500),
     ]);
 
     if (!oldSnap) {
@@ -72,12 +87,6 @@ export class SnapshotDiffService {
     if (!newSnap) {
       throw new Error(`Target snapshot not found: ${newSnapshotId}`);
     }
-
-    // 2. Fetch page records for both snapshots
-    const [oldPages, newPages] = await Promise.all([
-      SnapshotDataService.getPages(oldSnapshotId, 100),
-      SnapshotDataService.getPages(newSnapshotId, 100),
-    ]);
 
     // 3. Map pages by normalized path
     const oldPageMap = new Map<string, PageSnapshotRecord>();
@@ -301,7 +310,7 @@ export class SnapshotDiffService {
       aiInsights = await this.generateAiDiffSummary(newSnap.domain, metrics, techDiff, priceChangesDetectedCount);
     }
 
-    return {
+    const finalReport: SnapshotDiffReport = {
       domain: newSnap.domain || oldSnap.domain,
       oldSnapshotId,
       newSnapshotId,
@@ -317,6 +326,9 @@ export class SnapshotDiffService {
       aiInsights,
       generatedAt: Date.now(),
     };
+
+    memoryDiffCache.set(cacheKey, { report: finalReport, cachedAt: Date.now() });
+    return finalReport;
   }
 
   /**
@@ -342,6 +354,9 @@ export class SnapshotDiffService {
 
 Provide a 2-3 bullet executive brief summarizing what this means for business intelligence, SEO, or competitor monitoring.`;
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500); // 2.5s maximum timeout to keep comparison ultra-fast
+
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
         {
@@ -351,15 +366,17 @@ Provide a 2-3 bullet executive brief summarizing what this means for business in
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { maxOutputTokens: 250, temperature: 0.2 },
           }),
+          signal: controller.signal,
         }
       );
+      clearTimeout(timeoutId);
 
       if (res.ok) {
         const json = await res.json();
         return json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
       }
     } catch (err) {
-      console.warn("[SnapshotDiffService] Gemini AI diff summary skipped:", err);
+      console.warn("[SnapshotDiffService] Gemini AI diff summary skipped or timed out:", err);
     }
     return "";
   }

@@ -6,7 +6,7 @@ import { SsrfGuardService } from "./crawler/ssrf-guard.service";
 import { generateSecureToken } from "@/lib/security/crypto";
 import { getAdminFirestore, hasAdminCredentials } from "@/lib/firebase/admin";
 import { db } from "@/lib/firebase/client";
-import { collection, doc, getDoc, getDocs, setDoc, query, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc, query, where, limit as firestoreLimit } from "firebase/firestore";
 
 function sanitizePayload<T>(obj: T): any {
   if (obj === null || obj === undefined) return null;
@@ -52,7 +52,7 @@ async function getChromiumBrowser(): Promise<Browser | null> {
 
 export class VisualArchiveService {
   /**
-   * Capture a full-page 4K/standard screenshot and visual PDF for a website snapshot
+   * Capture a full-page 4K/standard screenshot and visual PDF for a website snapshot or specific crawled page
    */
   public static async captureSnapshotVisuals(
     snapshotId: string,
@@ -64,11 +64,26 @@ export class VisualArchiveService {
       throw new Error(`Snapshot '${snapshotId}' not found.`);
     }
 
-    const targetUrl =
+    const rootUrl =
       snapshot.url ||
       snapshot.sourceUrl ||
       (snapshot.domain.startsWith("http") ? snapshot.domain : `https://${snapshot.domain}`);
     const domain = snapshot.domain;
+
+    let targetUrl = rootUrl;
+    let targetPageId = options?.pageId;
+    let pageTitle = snapshot.title || domain;
+
+    if (options?.pageUrl) {
+      targetUrl = options.pageUrl;
+    } else if (targetPageId) {
+      const pages = await SnapshotDataService.getPages(snapshotId, 200);
+      const found = pages.find((p) => p.pageId === targetPageId);
+      if (found) {
+        targetUrl = found.url || targetUrl;
+        if (found.title) pageTitle = found.title;
+      }
+    }
 
     // SSRF verification
     const ssrfCheck = await SsrfGuardService.validateUrl(targetUrl);
@@ -83,7 +98,6 @@ export class VisualArchiveService {
     const browser = await getChromiumBrowser();
     let screenshotBuffer: Buffer | null = null;
     let pdfBase64: string | undefined = undefined;
-    let pageTitle: string = snapshot.title || domain;
 
     if (browser) {
       try {
@@ -104,36 +118,80 @@ export class VisualArchiveService {
             Object.defineProperty(navigator, "webdriver", { get: () => undefined });
           });
 
+          // Navigate and wait for full load state
           await page.goto(targetUrl, {
-            waitUntil: "domcontentloaded",
-            timeout: 25000,
+            waitUntil: "load",
+            timeout: 30000,
+          }).catch(async (navErr) => {
+            console.warn("[VisualArchiveService] Primary navigation notice, attempting domcontentloaded:", navErr?.message);
+            await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 25000 });
           });
 
+          // Wait for network idle or settle timeout
+          await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
           await page.waitForTimeout(options?.waitForTimeoutMs || 1500);
 
+          // Force all lazy-loaded images, dynamic assets and scroll through entire height
           await page.evaluate(async () => {
+            // 1. Force reveal lazy-loaded images across all modern frameworks
+            const allImgs = Array.from(document.querySelectorAll("img, picture source, [data-src], [data-lazy-src], [data-original]"));
+            allImgs.forEach((el: any) => {
+              const dSrc = el.getAttribute("data-src") || el.getAttribute("data-lazy-src") || el.getAttribute("data-original");
+              if (dSrc && !el.src) {
+                el.src = dSrc;
+              }
+              const dSrcSet = el.getAttribute("data-srcset");
+              if (dSrcSet && !el.srcset) {
+                el.srcset = dSrcSet;
+              }
+              if (el.loading === "lazy") {
+                el.loading = "eager";
+              }
+            });
+
+            // 2. Comprehensive full page smooth scroll (up to 35,000px height) without premature cutoff
             await new Promise<void>((resolve) => {
-              let totalHeight = 0;
-              const distance = 500;
+              let currentY = 0;
+              const step = 450;
               const timer = setInterval(() => {
-                const scrollHeight = document.body.scrollHeight;
-                window.scrollBy(0, distance);
-                totalHeight += distance;
-                if (totalHeight >= scrollHeight || totalHeight >= 5000) {
+                const totalH = Math.max(
+                  document.body.scrollHeight,
+                  document.documentElement.scrollHeight,
+                  window.innerHeight
+                );
+                window.scrollBy(0, step);
+                currentY += step;
+                if (currentY >= totalH || currentY >= 35000) {
                   clearInterval(timer);
+                  // Scroll back to the top to restore layout and sticky/fixed headers
                   window.scrollTo(0, 0);
                   resolve();
                 }
-              }, 100);
+              }, 70);
             });
+
+            // 3. Wait for all in-flight image requests to complete decoding
+            await Promise.all(
+              Array.from(document.images)
+                .filter((img) => !img.complete)
+                .map(
+                  (img) =>
+                    new Promise<void>((res) => {
+                      img.onload = () => res();
+                      img.onerror = () => res();
+                      setTimeout(res, 2500);
+                    })
+                )
+            );
           });
 
-          await page.waitForTimeout(600);
+          await page.waitForTimeout(800);
           pageTitle = (await page.title()) || pageTitle;
 
           screenshotBuffer = await page.screenshot({
             fullPage: options?.fullPage !== false,
             type: format,
+            timeout: 45000,
           });
 
           if (options?.generatePdf) {
@@ -158,9 +216,9 @@ export class VisualArchiveService {
 
     // Serverless high-resolution render fallback (works on Vercel Lambda without Chromium binary)
     if (!screenshotBuffer) {
-      // 1. Try image.thum.io
+      // 1. Try image.thum.io (using fullpage instead of crop/1080)
       try {
-        const thumRes = await fetch(`https://image.thum.io/get/width/1920/crop/1080/noanimate/${targetUrl}`, {
+        const thumRes = await fetch(`https://image.thum.io/get/width/1920/fullpage/noanimate/${targetUrl}`, {
           headers: { "User-Agent": "Mozilla/5.0" },
         });
         if (thumRes.ok) {
@@ -173,12 +231,13 @@ export class VisualArchiveService {
         console.warn("[VisualArchiveService] thum.io fallback notice:", e);
       }
 
-      // 2. Try microlink.io
+      // 2. Try microlink.io (with fullPage=true)
       if (!screenshotBuffer) {
         try {
-          const mlRes = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}&screenshot=true&meta=false`, {
-            headers: { "User-Agent": "Mozilla/5.0" },
-          });
+          const mlRes = await fetch(
+            `https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}&screenshot=true&screenshot.fullPage=true&meta=false&waitForTimeout=2500`,
+            { headers: { "User-Agent": "Mozilla/5.0" } }
+          );
           if (mlRes.ok) {
             const mlJson = (await mlRes.json().catch(() => null)) as any;
             const imgUrl = mlJson?.data?.screenshot?.url;
@@ -223,7 +282,8 @@ export class VisualArchiveService {
     }
 
     // Upload Screenshot to Cloudinary CDN
-    const publicId = `snap_${snapshot.domain.replace(/[^a-zA-Z0-9]/g, "_")}_${snapshotId.slice(-8)}`;
+    const pageSuffix = targetPageId ? `_p_${targetPageId.slice(-6)}` : "";
+    const publicId = `snap_${domain.replace(/[^a-zA-Z0-9]/g, "_")}${pageSuffix}_${snapshotId.slice(-8)}`;
     const uploadResult = await CloudinaryClient.uploadScreenshot(screenshotBuffer, {
       folder: "techyboy_snapshots",
       publicId,
@@ -237,6 +297,8 @@ export class VisualArchiveService {
       id: archiveId,
       userId,
       snapshotId,
+      pageId: targetPageId,
+      pageUrl: targetUrl,
       url: targetUrl,
       domain,
       pageTitle: pageTitle || snapshot.title,
@@ -253,19 +315,31 @@ export class VisualArchiveService {
       capturedAt: now,
     };
 
-    memoryArchives.set(snapshotId, record);
+    const isRoot = !targetPageId || targetUrl === rootUrl;
+    const cacheKey = targetPageId
+      ? `${snapshotId}_${targetPageId}`
+      : options?.pageUrl && options.pageUrl !== rootUrl
+      ? `${snapshotId}_${encodeURIComponent(options.pageUrl)}`
+      : snapshotId;
+
+    memoryArchives.set(cacheKey, record);
     memoryArchives.set(archiveId, record);
+    if (isRoot) {
+      memoryArchives.set(snapshotId, record);
+    }
 
     // Persist to Firestore
     if (hasAdminCredentials()) {
       try {
         const adminDb = getAdminFirestore();
         await adminDb.collection("visual_archives").doc(archiveId).set(sanitizePayload(record));
-        await adminDb.collection("website_snapshots").doc(snapshotId).update(sanitizePayload({
-          screenshotUrl: record.screenshotUrl,
-          thumbnailUrl: record.thumbnailUrl,
-          visualArchiveId: archiveId,
-        }));
+        if (isRoot) {
+          await adminDb.collection("website_snapshots").doc(snapshotId).update(sanitizePayload({
+            screenshotUrl: record.screenshotUrl,
+            thumbnailUrl: record.thumbnailUrl,
+            visualArchiveId: archiveId,
+          }));
+        }
       } catch (dbErr) {
         console.warn("[VisualArchiveService] Admin persist notice:", dbErr);
       }
@@ -281,38 +355,87 @@ export class VisualArchiveService {
   }
 
   /**
-   * Get the visual archive record for a given snapshot
+   * Get the visual archive record for a given snapshot, subpage, or pageId
    */
-  public static async getSnapshotVisual(snapshotId: string): Promise<VisualArchiveRecord | null> {
-    if (memoryArchives.has(snapshotId)) {
-      return memoryArchives.get(snapshotId)!;
+  public static async getSnapshotVisual(
+    snapshotId: string,
+    pageUrl?: string,
+    pageId?: string
+  ): Promise<VisualArchiveRecord | null> {
+    const targetKey = pageId
+      ? `${snapshotId}_${pageId}`
+      : pageUrl
+      ? `${snapshotId}_${encodeURIComponent(pageUrl)}`
+      : snapshotId;
+
+    if (memoryArchives.has(targetKey)) {
+      return memoryArchives.get(targetKey)!;
+    }
+
+    // Check in-memory archives matching this snapshot and page
+    for (const rec of Array.from(memoryArchives.values())) {
+      if (rec.snapshotId === snapshotId) {
+        if (pageId && rec.pageId === pageId) return rec;
+        if (pageUrl && (rec.url === pageUrl || rec.pageUrl === pageUrl)) return rec;
+        if (!pageId && !pageUrl && !rec.pageId) return rec;
+      }
     }
 
     if (hasAdminCredentials()) {
       try {
         const adminDb = getAdminFirestore();
-        const snap = await adminDb
-          .collection("visual_archives")
-          .where("snapshotId", "==", snapshotId)
-          .limit(1)
-          .get();
+        let queryRef = adminDb.collection("visual_archives").where("snapshotId", "==", snapshotId);
+        if (pageId) {
+          queryRef = queryRef.where("pageId", "==", pageId);
+        } else if (pageUrl) {
+          queryRef = queryRef.where("url", "==", pageUrl);
+        }
 
+        const snap = await queryRef.limit(1).get();
         if (!snap.empty) {
           const data = snap.docs[0].data() as VisualArchiveRecord;
-          memoryArchives.set(snapshotId, data);
+          memoryArchives.set(targetKey, data);
           return data;
+        }
+
+        // If specific subpage wasn't found and no page was specified, fallback to any visual for this snapshot
+        if (!pageId && !pageUrl) {
+          const fallbackSnap = await adminDb
+            .collection("visual_archives")
+            .where("snapshotId", "==", snapshotId)
+            .limit(1)
+            .get();
+          if (!fallbackSnap.empty) {
+            const data = fallbackSnap.docs[0].data() as VisualArchiveRecord;
+            memoryArchives.set(snapshotId, data);
+            return data;
+          }
         }
       } catch (err) {
         console.warn("[VisualArchiveService.getSnapshotVisual] Admin read notice:", err);
       }
     } else if (db) {
       try {
-        const q = query(collection(db, "visual_archives"), where("snapshotId", "==", snapshotId));
+        let q = query(collection(db, "visual_archives"), where("snapshotId", "==", snapshotId));
+        if (pageId) {
+          q = query(collection(db, "visual_archives"), where("snapshotId", "==", snapshotId), where("pageId", "==", pageId));
+        } else if (pageUrl) {
+          q = query(collection(db, "visual_archives"), where("snapshotId", "==", snapshotId), where("url", "==", pageUrl));
+        }
         const snap = await getDocs(q);
         if (!snap.empty) {
           const data = snap.docs[0].data() as VisualArchiveRecord;
-          memoryArchives.set(snapshotId, data);
+          memoryArchives.set(targetKey, data);
           return data;
+        }
+
+        if (!pageId && !pageUrl) {
+          const fallbackSnap = await getDocs(query(collection(db, "visual_archives"), where("snapshotId", "==", snapshotId), firestoreLimit(1)));
+          if (!fallbackSnap.empty) {
+            const data = fallbackSnap.docs[0].data() as VisualArchiveRecord;
+            memoryArchives.set(snapshotId, data);
+            return data;
+          }
         }
       } catch (err) {
         console.warn("[VisualArchiveService.getSnapshotVisual] Client read notice:", err);

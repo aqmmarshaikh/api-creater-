@@ -385,6 +385,13 @@ export class ScheduleService {
         } catch (dbErr) {
           console.warn("[ScheduleService] Admin save run notice:", dbErr);
         }
+      } else if (db) {
+        try {
+          await setDoc(doc(db, "website_schedules", scheduleId), sanitizePayload(updatedSchedule));
+          await setDoc(doc(db, "schedule_runs", runId), sanitizePayload(runRecord));
+        } catch (dbErr) {
+          console.warn("[ScheduleService] Client save run notice:", dbErr);
+        }
       }
 
       return {
@@ -414,6 +421,13 @@ export class ScheduleService {
           await adminDb.collection("schedule_runs").doc(runId).set(sanitizePayload(runRecord));
         } catch (dbErr) {
           console.warn("[ScheduleService] Admin record failure notice:", dbErr);
+        }
+      } else if (db) {
+        try {
+          await setDoc(doc(db, "website_schedules", scheduleId), sanitizePayload(updatedSchedule));
+          await setDoc(doc(db, "schedule_runs", runId), sanitizePayload(runRecord));
+        } catch (dbErr) {
+          console.warn("[ScheduleService] Client record failure notice:", dbErr);
         }
       }
 
@@ -450,6 +464,21 @@ export class ScheduleService {
       } catch (err) {
         console.warn("[ScheduleService.processDueSchedules] Admin query notice:", err);
       }
+    } else if (db) {
+      try {
+        const q = query(
+          collection(db, "website_schedules"),
+          where("status", "==", "active"),
+          where("nextRunAt", "<=", now),
+          firestoreLimit(10)
+        );
+        const snap = await getDocs(q);
+        snap.forEach((d) => {
+          dueSchedules.push(d.data() as CrawlSchedule);
+        });
+      } catch (err) {
+        console.warn("[ScheduleService.processDueSchedules] Client query notice:", err);
+      }
     }
 
     if (dueSchedules.length === 0) {
@@ -482,5 +511,85 @@ export class ScheduleService {
       failed: failedCount,
       details,
     };
+  }
+
+  /**
+   * Fetch recent execution runs for a user across all their schedules
+   */
+  public static async getUserRuns(userId: string, limitCount = 20): Promise<ScheduleRunExecutionRecord[]> {
+    const list: ScheduleRunExecutionRecord[] = [];
+
+    if (hasAdminCredentials()) {
+      try {
+        const adminDb = getAdminFirestore();
+        const snap = await adminDb
+          .collection("schedule_runs")
+          .where("userId", "==", userId)
+          .limit(limitCount)
+          .get();
+
+        snap.forEach((d) => {
+          list.push(d.data() as ScheduleRunExecutionRecord);
+        });
+      } catch (err) {
+        console.warn("[ScheduleService.getUserRuns] Admin fetch notice:", err);
+      }
+    } else if (db) {
+      try {
+        const q = query(
+          collection(db, "schedule_runs"),
+          where("userId", "==", userId),
+          firestoreLimit(limitCount)
+        );
+        const snap = await getDocs(q);
+        snap.forEach((d) => {
+          list.push(d.data() as ScheduleRunExecutionRecord);
+        });
+      } catch (err) {
+        console.warn("[ScheduleService.getUserRuns] Client fetch notice:", err);
+      }
+    }
+
+    return list.sort((a, b) => b.executedAt - a.executedAt);
+  }
+
+  /**
+   * Fetch recent execution runs for a specific schedule
+   */
+  public static async getScheduleRuns(scheduleId: string, limitCount = 10): Promise<ScheduleRunExecutionRecord[]> {
+    const list: ScheduleRunExecutionRecord[] = [];
+
+    if (hasAdminCredentials()) {
+      try {
+        const adminDb = getAdminFirestore();
+        const snap = await adminDb
+          .collection("schedule_runs")
+          .where("scheduleId", "==", scheduleId)
+          .limit(limitCount)
+          .get();
+
+        snap.forEach((d) => {
+          list.push(d.data() as ScheduleRunExecutionRecord);
+        });
+      } catch (err) {
+        console.warn("[ScheduleService.getScheduleRuns] Admin fetch notice:", err);
+      }
+    } else if (db) {
+      try {
+        const q = query(
+          collection(db, "schedule_runs"),
+          where("scheduleId", "==", scheduleId),
+          firestoreLimit(limitCount)
+        );
+        const snap = await getDocs(q);
+        snap.forEach((d) => {
+          list.push(d.data() as ScheduleRunExecutionRecord);
+        });
+      } catch (err) {
+        console.warn("[ScheduleService.getScheduleRuns] Client fetch notice:", err);
+      }
+    }
+
+    return list.sort((a, b) => b.executedAt - a.executedAt);
   }
 }

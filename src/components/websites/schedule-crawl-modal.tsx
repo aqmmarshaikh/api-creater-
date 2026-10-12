@@ -109,18 +109,23 @@ export function ScheduleCrawlModal({
         setExistingSchedule(data.data);
         success(`Auto-crawl schedule for ${snapshot.domain} updated.`);
       } else {
+        const targetUrl =
+          snapshot.url ||
+          (snapshot as any).sourceUrl ||
+          (snapshot.domain.startsWith("http") ? snapshot.domain : `https://${snapshot.domain}`);
+
         // Create new
         const res = await fetch("/api/v1/schedules", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             userId,
-            targetUrl: snapshot.url,
+            targetUrl,
             frequency,
             maxPages,
             autoDiffEnabled: autoDiff,
             driftThreshold,
-            websiteId: snapshot.websiteId,
+            websiteId: snapshot.websiteId || `site_${snapshot.id}`,
           }),
         });
         const data = await res.json();
