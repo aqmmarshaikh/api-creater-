@@ -113,7 +113,34 @@ export class VisualArchiveService {
         });
 
         const page: Page = await context.newPage();
+        const hostnameCache = new Map<string, boolean>();
         try {
+          // SSRF route filter: block requests to private networks, loopback, cloud metadata, or DNS rebinding hosts
+          await page.route("**/*", async (route) => {
+            try {
+              const reqUrl = route.request().url();
+              const parsed = new URL(reqUrl);
+              const hostname = parsed.hostname.toLowerCase().trim();
+
+              if (
+                parsed.protocol !== "http:" &&
+                parsed.protocol !== "https:" &&
+                parsed.protocol !== "data:" &&
+                parsed.protocol !== "blob:"
+              ) {
+                return route.abort("blockedbyclient");
+              }
+
+              const isSafe = await SsrfGuardService.isHostnameSafe(hostname, hostnameCache);
+              if (!isSafe) {
+                return route.abort("blockedbyclient");
+              }
+              return route.continue();
+            } catch {
+              return route.abort("blockedbyclient");
+            }
+          });
+
           await page.addInitScript(() => {
             Object.defineProperty(navigator, "webdriver", { get: () => undefined });
           });
@@ -242,7 +269,7 @@ export class VisualArchiveService {
             const mlJson = (await mlRes.json().catch(() => null)) as any;
             const imgUrl = mlJson?.data?.screenshot?.url;
             if (imgUrl) {
-              const imgRes = await fetch(imgUrl);
+              const imgRes = await SsrfGuardService.safeFetch(imgUrl);
               if (imgRes.ok) {
                 const ab = await imgRes.arrayBuffer();
                 if (ab.byteLength > 2000) {

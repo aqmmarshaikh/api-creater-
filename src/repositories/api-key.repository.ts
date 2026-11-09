@@ -1,4 +1,4 @@
-import { db } from "@/lib/firebase/client";
+import { auth, db } from "@/lib/firebase/client";
 import { ApiKeyRecord, ApiSlotStats, CreateApiKeyInput, CreateApiKeyResult } from "@/types/api-key";
 import { generateSecureApiKey, hashApiKey } from "@/lib/security/crypto";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
@@ -419,8 +419,12 @@ export class ApiKeyRepository {
     // 1. In browser environments, call the server route for authoritative, credentialed cascade deletion
     if (typeof window !== "undefined") {
       try {
+        const token = await auth?.currentUser?.getIdToken();
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
         const res = await fetch(`/api/v1/apis?id=${encodeURIComponent(keyId)}&userId=${encodeURIComponent(userId)}`, {
           method: "DELETE",
+          headers,
         });
         if (res.ok) {
           const json = await res.json();

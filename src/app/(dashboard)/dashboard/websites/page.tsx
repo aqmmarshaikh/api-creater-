@@ -21,7 +21,7 @@ import { useRouter } from "next/navigation";
 
 export default function WebsitesPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, firebaseUser } = useAuth();
   const { success, error } = useToast();
   const [snapshots, setSnapshots] = useState<WebsiteSnapshotRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,17 +55,22 @@ export default function WebsitesPage() {
     let isMounted = true;
 
     // 1. Immediate fetch from server endpoint backed by Firebase Admin Firestore
-    fetch(`/api/websites?userId=${encodeURIComponent(user.uid)}`)
-      .then((res) => res.json())
-      .then((data) => {
+    const fetchSnapshots = async () => {
+      try {
+        const token = await firebaseUser?.getIdToken();
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const res = await fetch(`/api/websites?userId=${encodeURIComponent(user.uid)}`, { headers });
+        const data = await res.json();
         if (isMounted && data.success && Array.isArray(data.data)) {
           setSnapshots(data.data);
           setLoading(false);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         console.warn("[WebsitesPage] Server snapshot fetch notice:", err);
-      });
+      }
+    };
+    fetchSnapshots();
 
     // 2. Real-time Firestore subscription
     const unsubscribe = SnapshotDataService.subscribeUserSnapshots(
@@ -88,7 +93,7 @@ export default function WebsitesPage() {
         unsubscribe();
       }
     };
-  }, [user]);
+  }, [user, firebaseUser]);
 
   const handleSnapshotCreated = (newSnapshot: WebsiteSnapshotRecord) => {
     setSnapshots((prev) => [newSnapshot, ...prev.filter((s) => s.id !== newSnapshot.id)]);
@@ -98,8 +103,12 @@ export default function WebsitesPage() {
     if (!deletingSnap || !user) return;
     setDeleting(true);
     try {
+      const token = await firebaseUser?.getIdToken();
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
       const res = await fetch(`/api/websites?id=${encodeURIComponent(deletingSnap.id)}&userId=${encodeURIComponent(user.uid)}`, {
         method: "DELETE",
+        headers,
       });
       const data = await res.json();
       if (!res.ok || !data.success) {

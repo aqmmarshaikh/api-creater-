@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
-import { auth, googleProvider } from "@/lib/firebase/client";
+import { auth, googleProvider, ensureAuthPersistence } from "@/lib/firebase/client";
+import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AuthCard } from "@/components/auth/auth-card";
@@ -18,12 +19,20 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/dashboard";
   const { error, success } = useToast();
+  const { authenticated, loading: authLoading } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState("");
+
+  // Automatically redirect if already authenticated with persistent session
+  useEffect(() => {
+    if (!authLoading && authenticated) {
+      router.replace(redirectPath);
+    }
+  }, [authenticated, authLoading, redirectPath, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,6 +45,7 @@ function LoginForm() {
 
     setLoading(true);
     try {
+      await ensureAuthPersistence();
       await signInWithEmailAndPassword(auth, email.trim(), password);
       success("Welcome back to TechyBoy Platform!");
       router.push(redirectPath);
@@ -52,6 +62,7 @@ function LoginForm() {
     setLoading(true);
     setFormError("");
     try {
+      await ensureAuthPersistence();
       await signInWithPopup(auth, googleProvider);
       success("Signed in with Google!");
       router.push(redirectPath);

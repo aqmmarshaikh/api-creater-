@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "npx tsx tests/persistent-login.test.mjs && npx tsx tests/security-audit.test.mjs",
+    "test:security": "npx tsx tests/security-audit.test.mjs",
+    "test:auth": "npx tsx tests/persistent-login.test.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

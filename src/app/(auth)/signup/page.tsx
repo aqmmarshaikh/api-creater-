@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createUserWithEmailAndPassword, updateProfile, signInWithPopup } from "firebase/auth";
-import { auth, googleProvider } from "@/lib/firebase/client";
+import { auth, googleProvider, ensureAuthPersistence } from "@/lib/firebase/client";
+import { useAuth } from "@/context/auth-context";
 import { UserService } from "@/services/user.service";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ import { TerminalLoader } from "@/components/ui/terminal-loader";
 export default function SignupPage() {
   const router = useRouter();
   const { error, success } = useToast();
+  const { authenticated, loading: authLoading } = useAuth();
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -25,6 +27,13 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState("");
+
+  // Automatically redirect if already authenticated with persistent session
+  useEffect(() => {
+    if (!authLoading && authenticated) {
+      router.replace("/dashboard");
+    }
+  }, [authenticated, authLoading, router]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,6 +58,7 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
+      await ensureAuthPersistence();
       const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       await updateProfile(userCredential.user, { displayName: displayName.trim() });
       
@@ -74,6 +84,7 @@ export default function SignupPage() {
     setLoading(true);
     setFormError("");
     try {
+      await ensureAuthPersistence();
       const cred = await signInWithPopup(auth, googleProvider);
       await UserService.ensureProfile({
         uid: cred.user.uid,

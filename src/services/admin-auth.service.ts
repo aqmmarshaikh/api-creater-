@@ -56,17 +56,6 @@ export class AdminAuthService {
     }
 
     if (!token) {
-      const clientUid = req.headers.get("x-user-uid");
-      const clientEmail = req.headers.get("x-user-email");
-
-      if (clientUid && this.isDesignatedAdminEmail(clientEmail)) {
-        return {
-          authorized: true,
-          uid: clientUid,
-          email: clientEmail || undefined,
-        };
-      }
-
       return {
         authorized: false,
         error: "Missing authorization token.",
@@ -76,7 +65,8 @@ export class AdminAuthService {
 
     try {
       const adminAuth = getAdminAuth();
-      const decoded = await adminAuth.verifyIdToken(token);
+      // Enforce checkRevoked=true so revoked, disabled, or deleted user sessions are rejected immediately
+      const decoded = await adminAuth.verifyIdToken(token, true);
       const uid = decoded.uid;
       const email = (decoded.email || "").toLowerCase();
 
@@ -116,21 +106,14 @@ export class AdminAuthService {
         status: 403,
       };
     } catch (err: any) {
-      console.warn("[AdminAuthService.verifyAdminRequest] Token verification warning:", err.message);
-
-      const clientEmail = req.headers.get("x-user-email");
-      const clientUid = req.headers.get("x-user-uid");
-      if (clientUid && this.isDesignatedAdminEmail(clientEmail)) {
-        return {
-          authorized: true,
-          uid: clientUid,
-          email: clientEmail || undefined,
-        };
-      }
+      console.warn("[AdminAuthService.verifyAdminRequest] Token verification warning:", err?.message || err);
+      const isRevoked = err?.code === "auth/id-token-revoked" || err?.code === "auth/user-disabled";
 
       return {
         authorized: false,
-        error: "Invalid or expired administrator token.",
+        error: isRevoked
+          ? "Administrator session has been revoked or user account is disabled."
+          : "Invalid or expired administrator token.",
         status: 401,
       };
     }

@@ -19,56 +19,121 @@ service cloud.firestore {
       );
     }
 
-    // 1. Users collection
+    // 1. Users collection: users can read their own profile or admins can read any.
+    // Users can create/update their own profile but cannot alter privileged fields (role, apiSlotLimit).
     match /users/{userId} {
-      allow read, write: if true;
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && 
+        (!request.resource.data.keys().hasAny(['role', 'apiSlotLimit']) || request.resource.data.role == 'user');
+      allow update: if isOwner(userId) && 
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'apiSlotLimit']) || isAdmin());
+      allow delete: if isAdmin();
     }
 
-    // 2. API Keys collection
+    // 2. API Keys collection: users can read/modify their own keys; admins have full access.
     match /apiKeys/{keyId} {
-      allow read, write: if true;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if (isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid) || isAdmin();
+      allow delete: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
     }
 
-    // 3. API Requests (Telemetry & Logs)
+    // 3. API Requests & Request Logs
     match /apiRequests/{requestId} {
-      allow read, write: if true;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAdmin();
     }
 
     match /request_logs/{logId} {
-      allow read, write: if true;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAdmin();
     }
 
     // 3b. Telemetry Logs & Aggregates
     match /telemetryLogs/{logId} {
-      allow read, write: if true;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAdmin();
     }
 
     match /telemetryAggregates/{aggregateId} {
-      allow read, write: if true;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create, update, delete: if isAdmin();
     }
 
     // 4. Website Snapshots & Page Snapshots
     match /website_snapshots/{snapshotId} {
-      allow read, write: if true;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin() || (resource.data.isPublic == true);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow delete: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
     }
 
     match /page_snapshots/{pageId} {
-      allow read, write: if true;
+      allow read: if isAuthenticated() || isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
     }
 
     match /websiteSnapshots/{snapshotId} {
-      allow read, write: if true;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create, update, delete: if (isAuthenticated() && request.resource.data.userId == request.auth.uid) || isAdmin();
     }
 
     // 5. AI Credentials
     match /aiCredentials/{credentialId} {
-      allow read, write: if true;
+      allow read, write: if isOwner(credentialId) || isAdmin();
     }
 
-    // 6. Admin Audit Logs
+    // 6. Visual Archives
+    match /visual_archives/{archiveId} {
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+    }
+
+    // 7. Webhook Endpoints & Logs
+    match /webhook_endpoints/{endpointId} {
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+    }
+
+    match /webhook_logs/{logId} {
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // 8. Schedules & Schedule Runs
+    match /crawl_schedules/{scheduleId} {
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+    }
+
+    match /schedule_runs/{runId} {
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // 9. AI Analyses & Knowledge Facts
+    match /ai_analyses/{analysisId} {
+      allow read: if isAuthenticated() || isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAdmin();
+    }
+
+    match /knowledge_facts/{factId} {
+      allow read: if isAuthenticated() || isAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAdmin();
+    }
+
+    // 10. Admin Audit Logs
     match /adminAuditLogs/{logId} {
-      allow read, write: if true;
+      allow read, write: if isAdmin();
     }
   }
 }
-

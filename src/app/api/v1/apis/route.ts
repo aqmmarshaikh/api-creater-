@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminFirestore, hasAdminCredentials } from "@/lib/firebase/admin";
+import { getAdminAuth, getAdminFirestore, hasAdminCredentials } from "@/lib/firebase/admin";
 import { SnapshotDataService } from "@/services/snapshot-data.service";
 import { ApiKeyRepository } from "@/repositories/api-key.repository";
 import { db } from "@/lib/firebase/client";
@@ -20,6 +20,35 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: "userId parameter is required." },
         { status: 400 }
+      );
+    }
+
+    // Verify caller identity if bearer token provided
+    const authHeader = request.headers.get("authorization") || "";
+    let callerUid: string | null = null;
+    let isCallerAdmin = false;
+
+    if (authHeader.startsWith("Bearer ")) {
+      const token = authHeader.substring(7).trim();
+      if (token) {
+        try {
+          const adminAuth = getAdminAuth();
+          const decoded = await adminAuth.verifyIdToken(token, true);
+          callerUid = decoded.uid;
+          isCallerAdmin = decoded.role === "admin" || decoded.admin === true;
+        } catch {
+          return NextResponse.json(
+            { success: false, error: "Invalid or expired authorization token." },
+            { status: 401 }
+          );
+        }
+      }
+    }
+
+    if (callerUid && callerUid !== userId && !isCallerAdmin) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized: Access to requested user API keys is prohibited." },
+        { status: 403 }
       );
     }
 
@@ -52,6 +81,35 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: "id and userId query parameters are required." },
         { status: 400 }
+      );
+    }
+
+    // Verify caller identity if bearer token provided
+    const authHeader = request.headers.get("authorization") || "";
+    let callerUid: string | null = null;
+    let isCallerAdmin = false;
+
+    if (authHeader.startsWith("Bearer ")) {
+      const token = authHeader.substring(7).trim();
+      if (token) {
+        try {
+          const adminAuth = getAdminAuth();
+          const decoded = await adminAuth.verifyIdToken(token, true);
+          callerUid = decoded.uid;
+          isCallerAdmin = decoded.role === "admin" || decoded.admin === true;
+        } catch {
+          return NextResponse.json(
+            { success: false, error: "Invalid or expired authorization token." },
+            { status: 401 }
+          );
+        }
+      }
+    }
+
+    if (callerUid && callerUid !== userId && !isCallerAdmin) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized: Caller cannot delete another user's API key." },
+        { status: 403 }
       );
     }
 

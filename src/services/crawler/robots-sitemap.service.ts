@@ -26,15 +26,16 @@ export class RobotsSitemapService {
       const origin = new URL(rootUrl).origin;
       const robotsUrl = `${origin}/robots.txt`;
 
-      // Quick SSRF check on robots.txt URL
-      if (SsrfGuardService.isDirectlyBlockedHostname(new URL(robotsUrl).hostname)) {
+      // SSRF check on robots.txt URL
+      const ssrfCheck = await SsrfGuardService.validateUrl(robotsUrl);
+      if (!ssrfCheck.valid) {
         return result;
       }
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
 
-      const res = await fetch(robotsUrl, {
+      const res = await SsrfGuardService.safeFetch(robotsUrl, {
         headers: {
           "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev)",
           "Accept": "text/plain,*/*",
@@ -152,11 +153,14 @@ export class RobotsSitemapService {
       if (visitedSitemaps.has(sitemapUrl)) continue;
       visitedSitemaps.add(sitemapUrl);
 
+      const sitemapCheck = await SsrfGuardService.validateUrl(sitemapUrl);
+      if (!sitemapCheck.valid) continue;
+
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 4500);
 
-        const res = await fetch(sitemapUrl, {
+        const res = await SsrfGuardService.safeFetch(sitemapUrl, {
           headers: {
             "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev)",
             "Accept": "application/xml,text/xml,application/xhtml+xml,*/*",
@@ -197,12 +201,16 @@ export class RobotsSitemapService {
         // Recursively crawl up to 5 child sitemaps
         for (const childUrl of childSitemaps.slice(0, 5)) {
           if (discovered.size >= maxUrls) break;
+          if (visitedSitemaps.has(childUrl)) continue;
           visitedSitemaps.add(childUrl);
+
+          const childCheck = await SsrfGuardService.validateUrl(childUrl);
+          if (!childCheck.valid) continue;
 
           try {
             const childController = new AbortController();
             const childTimeout = setTimeout(() => childController.abort(), 4000);
-            const childRes = await fetch(childUrl, {
+            const childRes = await SsrfGuardService.safeFetch(childUrl, {
               headers: { "User-Agent": "TechyBoy-Website-Intelligence-Engine/2.0 (+https://techyboy.dev)" },
               signal: childController.signal,
             });

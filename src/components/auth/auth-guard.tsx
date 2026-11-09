@@ -6,22 +6,23 @@ import { useAuth } from "@/context/auth-context";
 import { TerminalLoader } from "@/components/ui/terminal-loader";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { authenticated, loading } = useAuth();
+  const { authenticated, loading, status } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!loading && !authenticated) {
+    // Only redirect if initialization has completed and user is genuinely unauthenticated
+    if (!loading && status === "UNAUTHENTICATED" && !authenticated) {
       const redirectUrl = `/login?redirect=${encodeURIComponent(pathname)}`;
       router.replace(redirectUrl);
     }
-  }, [authenticated, loading, router, pathname]);
+  }, [authenticated, loading, status, router, pathname]);
 
-  if (loading) {
+  if (loading || status === "INITIALIZING") {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background text-foreground p-4">
         <TerminalLoader
-          message="Verifying authorization..."
+          message="Restoring secure session..."
           title="AuthGuard"
           size="md"
         />

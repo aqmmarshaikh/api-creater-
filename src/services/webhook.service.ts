@@ -390,7 +390,7 @@ export class WebhookService {
     const timeoutId = setTimeout(() => controller.abort(), 6000);
 
     try {
-      const response = await fetch(endpoint.url, {
+      const response = await SsrfGuardService.safeFetch(endpoint.url, {
         method: "POST",
         headers,
         body: bodyString,

@@ -182,4 +182,103 @@ export class SsrfGuardService {
     if (ipVersion === 6) return this.isPrivateOrReservedIpv6(lower);
     return false;
   }
+
+  /**
+   * Validates whether a hostname or IP is safe to connect to (pre-connection DNS check).
+   * Performs real DNS resolution on domain names to prevent DNS-rebinding attacks in headless browsers.
+   */
+  public static async isHostnameSafe(hostname: string, cache?: Map<string, boolean>): Promise<boolean> {
+    const lower = (hostname || "").toLowerCase().trim();
+    if (!lower) return false;
+
+    if (cache && cache.has(lower)) {
+      return cache.get(lower)!;
+    }
+
+    if (this.isDirectlyBlockedHostname(lower)) {
+      if (cache) cache.set(lower, false);
+      return false;
+    }
+
+    const ipVersion = net.isIP(lower);
+    if (ipVersion === 4) {
+      const safe = !this.isPrivateOrReservedIpv4(lower);
+      if (cache) cache.set(lower, safe);
+      return safe;
+    }
+    if (ipVersion === 6) {
+      const safe = !this.isPrivateOrReservedIpv6(lower);
+      if (cache) cache.set(lower, safe);
+      return safe;
+    }
+
+    // Hostname resolution to detect DNS rebinding or private A/AAAA records
+    try {
+      const lookups = await dns.promises.lookup(lower, { all: true });
+      if (!lookups || lookups.length === 0) {
+        if (cache) cache.set(lower, false);
+        return false;
+      }
+
+      for (const addr of lookups) {
+        if (addr.family === 4 && this.isPrivateOrReservedIpv4(addr.address)) {
+          if (cache) cache.set(lower, false);
+          return false;
+        }
+        if (addr.family === 6 && this.isPrivateOrReservedIpv6(addr.address)) {
+          if (cache) cache.set(lower, false);
+          return false;
+        }
+      }
+
+      if (cache) cache.set(lower, true);
+      return true;
+    } catch {
+      if (cache) cache.set(lower, false);
+      return false;
+    }
+  }
+
+  /**
+   * Executes an HTTP request while strictly enforcing SSRF validation across all redirect hops.
+   * Prevents 301/302 redirect bypass attacks to 169.254.169.254, internal networks, or localhost.
+   */
+  public static async safeFetch(
+    initialUrl: string,
+    options: RequestInit = {},
+    maxRedirects = 4
+  ): Promise<Response> {
+    let currentUrl = initialUrl;
+    let redirects = 0;
+
+    while (true) {
+      const ssrfCheck = await this.validateUrl(currentUrl);
+      if (!ssrfCheck.valid) {
+        throw new Error(`SSRF blocked: ${ssrfCheck.error || "Prohibited target URL"}`);
+      }
+
+      const fetchOptions: RequestInit = {
+        ...options,
+        redirect: "manual",
+      };
+
+      const res = await fetch(currentUrl, fetchOptions);
+
+      if ([301, 302, 303, 307, 308].includes(res.status)) {
+        redirects++;
+        if (redirects > maxRedirects) {
+          throw new Error("SSRF safeFetch: Exceeded maximum allowed redirects");
+        }
+        const location = res.headers.get("location");
+        if (!location) {
+          throw new Error("SSRF safeFetch: Redirect response missing Location header");
+        }
+        const nextUrl = new URL(location, currentUrl).toString();
+        currentUrl = nextUrl;
+        continue;
+      }
+
+      return res;
+    }
+  }
 }

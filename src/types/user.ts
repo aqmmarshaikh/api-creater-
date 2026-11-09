@@ -1,5 +1,6 @@
 export type UserRole = "user" | "admin";
 export type UserStatus = "active" | "suspended" | "disabled";
+export type AuthStatus = "INITIALIZING" | "AUTHENTICATED" | "UNAUTHENTICATED" | "ERROR";
 
 export interface UserProfile {
   uid: string;
@@ -21,6 +22,9 @@ export interface UserAuthContextState {
   loading: boolean;
   authenticated: boolean;
   isAdmin: boolean;
+  status: AuthStatus;
+  authError: string | null;
+  isProfileVerified?: boolean;
   refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
 }

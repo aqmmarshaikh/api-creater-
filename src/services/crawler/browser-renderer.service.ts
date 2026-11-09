@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page } from "playwright";
+import { SsrfGuardService } from "./ssrf-guard.service";
 
 export interface BrowserRenderResult {
   html: string;
@@ -130,6 +131,12 @@ export class BrowserRendererService {
     url: string,
     options?: BrowserRenderOptions
   ): Promise<BrowserRenderResult> {
+    // Validate target URL against SSRF policy
+    const ssrfCheck = await SsrfGuardService.validateUrl(url);
+    if (!ssrfCheck.valid) {
+      throw new Error(ssrfCheck.error || "Blocked by security policy.");
+    }
+
     const timeoutMs = options?.timeoutMs || 15000;
     const browser = await this.getBrowser();
 
@@ -151,6 +158,33 @@ export class BrowserRendererService {
 
     const interceptedJson: Array<{ url: string; data: any }> = [];
     const page: Page = await context.newPage();
+    const hostnameCache = new Map<string, boolean>();
+
+    // SSRF route filter: block requests to private networks, loopback, cloud metadata, or DNS rebinding hosts
+    await page.route("**/*", async (route) => {
+      try {
+        const reqUrl = route.request().url();
+        const parsed = new URL(reqUrl);
+        const hostname = parsed.hostname.toLowerCase().trim();
+
+        if (
+          parsed.protocol !== "http:" &&
+          parsed.protocol !== "https:" &&
+          parsed.protocol !== "data:" &&
+          parsed.protocol !== "blob:"
+        ) {
+          return route.abort("blockedbyclient");
+        }
+
+        const isSafe = await SsrfGuardService.isHostnameSafe(hostname, hostnameCache);
+        if (!isSafe) {
+          return route.abort("blockedbyclient");
+        }
+        return route.continue();
+      } catch {
+        return route.abort("blockedbyclient");
+      }
+    });
 
     // Handle abort signal
     if (options?.abortSignal) {
