@@ -118,6 +118,119 @@ export interface PublicContactInfo {
   addresses?: string[];
 }
 
+export interface ExtractedProduct {
+  id: string;
+  name: string;
+  description?: string;
+  price?: number;
+  regularPrice?: number;
+  salePrice?: number;
+  currency?: string;
+  currencySymbol?: string;
+  availability?: "InStock" | "OutOfStock" | "PreOrder" | "Discontinued" | "Unknown";
+  sku?: string;
+  brand?: string;
+  category?: string;
+  images?: string[];
+  specifications?: Record<string, string>;
+  variants?: string[];
+  url?: string;
+  sourcePageUrl: string;
+  rating?: { score: number; maxScore?: number; reviewCount?: number };
+}
+
+export interface ExtractedService {
+  id: string;
+  name: string;
+  description?: string;
+  category?: string;
+  targetAudience?: string;
+  deliverables?: string[];
+  pricingEstimate?: string;
+  cta?: { text: string; href?: string };
+  sourcePageUrl: string;
+}
+
+export interface ExtractedPricingPlan {
+  id: string;
+  planName: string;
+  price?: string;
+  numericPrice?: number;
+  currency?: string;
+  billingCycle?: "monthly" | "yearly" | "one-time" | "usage" | "custom";
+  description?: string;
+  features: string[];
+  excludedFeatures?: string[];
+  isPopular?: boolean;
+  cta?: { text: string; href?: string };
+  sourcePageUrl: string;
+}
+
+export interface ExtractedReview {
+  id: string;
+  author?: string;
+  roleOrTitle?: string;
+  rating?: number;
+  reviewBody: string;
+  datePublished?: string;
+  sourcePlatform?: string;
+  sourcePageUrl: string;
+}
+
+export interface OperatingHours {
+  days?: string;
+  hours?: string;
+  raw?: string;
+}
+
+export interface ExtractedBusinessProfile {
+  brandName?: string;
+  legalName?: string;
+  tagline?: string;
+  description?: string;
+  mainPurpose?: string;
+  industry?: string;
+  targetAudience?: string[];
+  uniqueSellingPoints?: string[];
+  operatingHours?: OperatingHours[];
+  addresses?: Array<{
+    street?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    country?: string;
+    raw: string;
+    sourceUrl: string;
+  }>;
+  contactInfo: PublicContactInfo;
+  languages?: string[];
+}
+
+export interface DataConflictRecord {
+  field: string;
+  description: string;
+  conflictingValues: Array<{
+    value: string;
+    sourceUrl: string;
+    observedAt: number;
+  }>;
+}
+
+export interface ExtractionCompletenessReport {
+  overallScorePct: number; // 0-100
+  formula: string;
+  breakdown: {
+    discoveryScorePct: number;
+    identityScorePct: number;
+    contentDepthScorePct: number;
+    structuredDataScorePct: number;
+    seoScorePct: number;
+    provenanceScorePct: number;
+  };
+  strengths: string[];
+  gapsOrMissingInformation: string[];
+}
+
 export interface DataProvenance {
   sourceUrl: string;
   extractedAt: number;
@@ -175,6 +288,15 @@ export interface WebsiteSnapshotRecord {
   thumbnailUrl?: string;
   visualArchiveId?: string;
   metadata?: Record<string, unknown>;
+
+  // Next-Gen Deep Website Intelligence fields
+  businessProfile?: ExtractedBusinessProfile;
+  extractedProducts?: ExtractedProduct[];
+  extractedServices?: ExtractedService[];
+  extractedPricingPlans?: ExtractedPricingPlan[];
+  extractedReviews?: ExtractedReview[];
+  dataConflicts?: DataConflictRecord[];
+  completenessReport?: ExtractionCompletenessReport;
 }
 
 // Alias for backward compatibility
@@ -283,6 +405,13 @@ export interface PageSnapshotRecord {
   renderedWithBrowser?: boolean;
   interceptedJson?: Array<{ url: string; data: any }>;
   provenance?: DataProvenance;
+
+  // Next-Gen Deep Data Extraction per page
+  products?: ExtractedProduct[];
+  services?: ExtractedService[];
+  pricingPlans?: ExtractedPricingPlan[];
+  reviews?: ExtractedReview[];
+
   createdAt: number | string | Date;
 }
 

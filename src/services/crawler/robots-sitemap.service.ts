@@ -137,15 +137,20 @@ export class RobotsSitemapService {
     const origin = new URL(rootUrl).origin;
     const rootDomain = UrlNormalizerService.extractDomain(rootUrl);
 
-    // Standard candidate sitemap paths
+    // Standard candidate sitemap paths (including WordPress, Shopify, Yoast, and WooCommerce)
     const candidateSitemaps = [...declaredSitemaps];
     candidateSitemaps.push(`${origin}/sitemap.xml`);
     candidateSitemaps.push(`${origin}/sitemap_index.xml`);
     candidateSitemaps.push(`${origin}/sitemap-index.xml`);
+    candidateSitemaps.push(`${origin}/wp-sitemap.xml`);
+    candidateSitemaps.push(`${origin}/page-sitemap.xml`);
+    candidateSitemaps.push(`${origin}/product-sitemap.xml`);
+    candidateSitemaps.push(`${origin}/sitemap_products_1.xml`);
+    candidateSitemaps.push(`${origin}/sitemap_pages_1.xml`);
     candidateSitemaps.push(`${origin}/sitemaps.xml`);
     candidateSitemaps.push(`${origin}/sitemap/sitemap.xml`);
 
-    const uniqueCandidates = Array.from(new Set(candidateSitemaps)).slice(0, 8);
+    const uniqueCandidates = Array.from(new Set(candidateSitemaps)).slice(0, 12);
     const visitedSitemaps = new Set<string>();
 
     for (const sitemapUrl of uniqueCandidates) {
@@ -198,8 +203,15 @@ export class RobotsSitemapService {
           }
         });
 
-        // Recursively crawl up to 5 child sitemaps
-        for (const childUrl of childSitemaps.slice(0, 5)) {
+        // Sort child sitemaps to prioritize core pages & products over tags/authors
+        childSitemaps.sort((a, b) => {
+          const aPriority = /page|product|service/i.test(a) ? 2 : /post|blog/i.test(a) ? 1 : 0;
+          const bPriority = /page|product|service/i.test(b) ? 2 : /post|blog/i.test(b) ? 1 : 0;
+          return bPriority - aPriority;
+        });
+
+        // Recursively crawl up to 10 child sitemaps
+        for (const childUrl of childSitemaps.slice(0, 10)) {
           if (discovered.size >= maxUrls) break;
           if (visitedSitemaps.has(childUrl)) continue;
           visitedSitemaps.add(childUrl);

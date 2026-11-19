@@ -9,6 +9,11 @@ import {
   TechnologyEvidence,
   CrawlProgressEvent,
   CrawlStage,
+  ExtractedProduct,
+  ExtractedService,
+  ExtractedPricingPlan,
+  ExtractedReview,
+  PublicContactInfo,
 } from "@/types/snapshot";
 import { SnapshotDataService } from "./snapshot-data.service";
 import { AiAnalysisService } from "./ai-analysis.service";
@@ -28,6 +33,12 @@ import { CrawlQueueService } from "./crawler/crawl-queue.service";
 import { CategoryScorerService } from "./crawler/category-scorer.service";
 import { CrawlJobService } from "./crawler/crawl-job.service";
 import { BrowserRendererService } from "./crawler/browser-renderer.service";
+import { ProductExtractorService } from "./crawler/product-extractor.service";
+import { PricingExtractorService } from "./crawler/pricing-extractor.service";
+import { ServicesExtractorService } from "./crawler/services-extractor.service";
+import { ReviewsExtractorService } from "./crawler/reviews-extractor.service";
+import { BusinessExtractorService } from "./crawler/business-extractor.service";
+import { ProvenanceTrackerService } from "./crawler/provenance-tracker.service";
 
 export interface CrawlResult {
   snapshot: WebsiteSnapshotRecord;
@@ -335,6 +346,18 @@ export class CrawlerService {
     const linkEdges: LinkGraphEdge[] = [];
     const linkNodesMap = new Map<string, { inDegree: number; outDegree: number; label: string }>();
 
+    // Deep Business, Catalog & Provenance Aggregations
+    const allExtractedProducts: ExtractedProduct[] = [];
+    const allExtractedServices: ExtractedService[] = [];
+    const allExtractedPricingPlans: ExtractedPricingPlan[] = [];
+    const allExtractedReviews: ExtractedReview[] = [];
+    const allStructuredDataItems: any[] = [];
+    const seenProductKeys = new Set<string>();
+    const seenServiceKeys = new Set<string>();
+    const seenPlanKeys = new Set<string>();
+    const seenReviewKeys = new Set<string>();
+
+    let rootPageCheerio: cheerio.CheerioAPI | null = null;
     let siteTitle = domain;
     let siteDescription = "";
     let totalLatency = 0;
@@ -465,6 +488,7 @@ export class CrawlerService {
       if (pages.length === 0) {
         siteTitle = pageTitle;
         siteDescription = pageDesc;
+        rootPageCheerio = $;
       }
 
       // 5. Deep Observable Extractions
@@ -474,6 +498,48 @@ export class CrawlerService {
       const design = DesignExtractorService.extract($);
       const techList = TechDetectorService.detect($, html, fetchResult.headers);
       const hydration = SpaHydrationExtractorService.extract($, html);
+
+      if (seo.structuredData && seo.structuredData.length > 0) {
+        allStructuredDataItems.push(...seo.structuredData);
+      }
+
+      // 5b. Next-Gen Deep Business, Catalog & Testimonial Intelligence Extractions
+      const pageProducts = ProductExtractorService.extract($, currentUrl, seo.structuredData, interceptedJson);
+      const pagePricing = PricingExtractorService.extract($, currentUrl);
+      const pageServices = ServicesExtractorService.extract($, currentUrl, seo.structuredData);
+      const pageReviews = ReviewsExtractorService.extract($, currentUrl, seo.structuredData);
+
+      for (const prod of pageProducts) {
+        const pKey = (prod.name + (prod.sku || "")).toLowerCase().trim();
+        if (!seenProductKeys.has(pKey)) {
+          seenProductKeys.add(pKey);
+          allExtractedProducts.push(prod);
+        }
+      }
+
+      for (const srv of pageServices) {
+        const sKey = srv.name.toLowerCase().trim();
+        if (!seenServiceKeys.has(sKey)) {
+          seenServiceKeys.add(sKey);
+          allExtractedServices.push(srv);
+        }
+      }
+
+      for (const plan of pagePricing) {
+        const planKey = (plan.planName + (plan.billingCycle || "")).toLowerCase().trim();
+        if (!seenPlanKeys.has(planKey)) {
+          seenPlanKeys.add(planKey);
+          allExtractedPricingPlans.push(plan);
+        }
+      }
+
+      for (const rev of pageReviews) {
+        const revKey = ((rev.author || "") + rev.reviewBody.slice(0, 40)).toLowerCase().trim();
+        if (!seenReviewKeys.has(revKey)) {
+          seenReviewKeys.add(revKey);
+          allExtractedReviews.push(rev);
+        }
+      }
 
       // Classify Page Type
       const classification = PageClassifierService.classify(
@@ -640,6 +706,10 @@ export class CrawlerService {
         components: design.detectedComponents.map((c) => ({ name: c.name, type: c.type })),
         renderedWithBrowser: usedBrowser,
         interceptedJson: interceptedJson.length > 0 ? interceptedJson : undefined,
+        products: pageProducts.length > 0 ? pageProducts : undefined,
+        services: pageServices.length > 0 ? pageServices : undefined,
+        pricingPlans: pagePricing.length > 0 ? pagePricing : undefined,
+        reviews: pageReviews.length > 0 ? pageReviews : undefined,
         provenance: {
           sourceUrl: currentUrl,
           extractedAt: Date.now(),
@@ -706,6 +776,43 @@ export class CrawlerService {
     const primaryColor = palette[0] || "#0f172a";
     const primaryFont = Array.from(aggregatedFonts)[0] || "Inter, sans-serif";
 
+    // Aggregated Contact Info across all crawled pages
+    const aggregatedEmails = Array.from(new Set(pages.flatMap((p) => p.content?.contactInfo?.emails || [])));
+    const aggregatedPhones = Array.from(new Set(pages.flatMap((p) => p.content?.contactInfo?.phones || [])));
+    const aggregatedAddresses = Array.from(new Set(pages.flatMap((p) => p.content?.contactInfo?.addresses || [])));
+    const aggregatedSocialMap = new Map<string, string>();
+    for (const p of pages) {
+      for (const s of p.content?.contactInfo?.socialLinks || []) {
+        if (!aggregatedSocialMap.has(s.platform)) {
+          aggregatedSocialMap.set(s.platform, s.url);
+        }
+      }
+    }
+    const aggregatedSocialLinks = Array.from(aggregatedSocialMap.entries()).map(([platform, url]) => ({ platform, url }));
+
+    const aggregatedContactInfo: PublicContactInfo = {
+      emails: aggregatedEmails.slice(0, 10),
+      phones: aggregatedPhones.slice(0, 10),
+      socialLinks: aggregatedSocialLinks,
+      addresses: aggregatedAddresses.slice(0, 5),
+    };
+
+    // Synthesize Business Profile from root page & aggregated structured entities
+    const rootOrFallbackCheerio = rootPageCheerio || (pages.length > 0 ? cheerio.load("") : null);
+    const businessProfile = rootOrFallbackCheerio
+      ? BusinessExtractorService.extract(rootOrFallbackCheerio, rootUrl, domain, allStructuredDataItems, aggregatedContactInfo)
+      : undefined;
+
+    // Detect factual contradictions across pages
+    const dataConflicts = ProvenanceTrackerService.detectConflicts(pages);
+
+    // Calculate multi-factor mathematical completeness index
+    const completenessReport = ProvenanceTrackerService.calculateCompleteness(
+      pages,
+      aggregatedContactInfo,
+      !!businessProfile
+    );
+
     // 9. Final Versioned Website Snapshot Record
     const snapshot: WebsiteSnapshotRecord = {
       id: snapshotId,
@@ -746,7 +853,16 @@ export class CrawlerService {
         nodes: linkGraphNodes,
         edges: linkEdges.slice(0, 60),
       },
-      contactInfo: pages[0]?.content?.contactInfo,
+      contactInfo: aggregatedContactInfo.emails?.length || aggregatedContactInfo.phones?.length || aggregatedContactInfo.addresses?.length
+        ? aggregatedContactInfo
+        : pages[0]?.content?.contactInfo,
+      businessProfile,
+      extractedProducts: allExtractedProducts.length > 0 ? allExtractedProducts : undefined,
+      extractedServices: allExtractedServices.length > 0 ? allExtractedServices : undefined,
+      extractedPricingPlans: allExtractedPricingPlans.length > 0 ? allExtractedPricingPlans : undefined,
+      extractedReviews: allExtractedReviews.length > 0 ? allExtractedReviews : undefined,
+      dataConflicts: dataConflicts.length > 0 ? dataConflicts : undefined,
+      completenessReport,
       analysisReport: CategoryScorerService.calculateReport(pages, pagesAttempted),
       engineStats: {
         staticPages: staticPageCount,

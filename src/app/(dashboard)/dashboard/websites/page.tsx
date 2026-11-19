@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Globe, Plus, Sparkles, Layers, Palette, Type, Code, Key, Trash2, GitCompare, Clock, Bell, Camera, MoreVertical } from "lucide-react";
+import { Globe, Plus, Sparkles, Layers, Palette, Type, Code, Key, Trash2, GitCompare, Clock, Bell, MoreVertical } from "lucide-react";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { AnalyzeWebsiteModal } from "@/components/websites/analyze-website-modal";
@@ -284,19 +284,6 @@ export default function WebsitesPage() {
 
                     {activeActionMenuId === snap.id && (
                       <div className="absolute right-0 bottom-full mb-1.5 w-52 rounded-lg border border-border/70 bg-popover/95 backdrop-blur-md shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 text-popover-foreground">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveActionMenuId(null);
-                            router.push(`/dashboard/visuals?snapshotId=${snap.id}`);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-left hover:bg-muted/80 transition-colors"
-                        >
-                          <Camera className="h-3.5 w-3.5 text-amber-500" />
-                          <span>4K Visual & PDF</span>
-                        </button>
-
-
                         {snapshots.length >= 2 && (
                           <button
                             type="button"

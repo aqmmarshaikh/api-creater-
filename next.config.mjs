@@ -2,6 +2,13 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  redirects: async () => [
+    {
+      source: "/dashboard/visuals",
+      destination: "/dashboard/websites",
+      permanent: false,
+    },
+  ],
   headers: async () => {
     return [
       {

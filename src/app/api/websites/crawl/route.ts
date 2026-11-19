@@ -145,6 +145,10 @@ export async function POST(request: NextRequest) {
             headingsCount: p.content?.headings?.length || 0,
             paragraphsCount: p.content?.paragraphs?.length || 0,
             linksCount: p.content?.links?.length || 0,
+            productsCount: p.products?.length || 0,
+            servicesCount: p.services?.length || 0,
+            pricingPlansCount: p.pricingPlans?.length || 0,
+            reviewsCount: p.reviews?.length || 0,
           }));
 
           const finalPayload = {
@@ -221,6 +225,10 @@ export async function POST(request: NextRequest) {
       headingsCount: p.content?.headings?.length || 0,
       paragraphsCount: p.content?.paragraphs?.length || 0,
       linksCount: p.content?.links?.length || 0,
+      productsCount: p.products?.length || 0,
+      servicesCount: p.services?.length || 0,
+      pricingPlansCount: p.pricingPlans?.length || 0,
+      reviewsCount: p.reviews?.length || 0,
     }));
 
     return NextResponse.json({

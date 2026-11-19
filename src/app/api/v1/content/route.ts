@@ -34,6 +34,10 @@ export async function GET(request: NextRequest) {
   const allForms = pages.flatMap((p) =>
     (p.content?.forms || []).map((form: { formId?: string; fields?: Array<{ name: string }> }) => ({ ...form, pageId: p.pageId, pageUrl: p.url }))
   );
+  const allProducts = pages.flatMap((p) => p.products || []);
+  const allServices = pages.flatMap((p) => p.services || []);
+  const allPricingPlans = pages.flatMap((p) => p.pricingPlans || []);
+  const allReviews = pages.flatMap((p) => p.reviews || []);
 
   return GatewayService.formatResponse(
     {
@@ -42,11 +46,19 @@ export async function GET(request: NextRequest) {
       buttons: allButtons.slice(0, 30),
       faqs: allFaqs,
       forms: allForms,
+      products: allProducts,
+      services: allServices,
+      pricingPlans: allPricingPlans,
+      reviews: allReviews,
       stats: {
         totalHeadings: allHeadings.length,
         totalParagraphs: allParagraphs.length,
         totalButtons: allButtons.length,
         totalFaqs: allFaqs.length,
+        totalProducts: allProducts.length,
+        totalServices: allServices.length,
+        totalPricingPlans: allPricingPlans.length,
+        totalReviews: allReviews.length,
       },
     },
     auth

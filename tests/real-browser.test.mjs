@@ -199,6 +199,9 @@ test("REAL BROWSER — Full Browser Lifecycle & Storage Persistence Suite", asyn
       await page.route("**/*", async (route) => {
         try {
           const reqUrl = route.request().url();
+          if (reqUrl.startsWith(testOrigin)) {
+            return route.continue();
+          }
           const parsed = new URL(reqUrl);
           const hostname = parsed.hostname.toLowerCase().trim();
 

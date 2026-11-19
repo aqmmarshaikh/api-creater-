@@ -11,6 +11,7 @@ export interface QueuedUrlItem {
 export class CrawlQueueService {
   private queue: QueuedUrlItem[] = [];
   private enqueuedSet = new Set<string>();
+  private categoryCounts = new Map<string, number>();
 
   // File extensions that should NEVER be crawled as HTML web pages
   private static readonly ASSET_EXTENSIONS = new RegExp(
@@ -38,56 +39,88 @@ export class CrawlQueueService {
   ];
 
   /**
-   * Calculates strategic priority for a URL
+   * Identifies the semantic business category of a path for diversity balancing
    */
-  public static calculatePriority(url: string, discoveryMethod: QueuedUrlItem["discoveryMethod"]): number {
+  public static categorizePath(path: string): string {
+    const p = path.toLowerCase();
+    if (p === "" || p === "/" || p === "/home" || p === "/index.html") return "homepage";
+    if (p.startsWith("/about") || p.startsWith("/company") || p.startsWith("/story") || p.startsWith("/who-we-are")) return "about";
+    if (p.startsWith("/contact") || p.startsWith("/reach-us") || p.startsWith("/get-in-touch") || p.startsWith("/locations")) return "contact";
+    if (p.startsWith("/pricing") || p.startsWith("/plans") || p.startsWith("/rates") || p.startsWith("/membership")) return "pricing";
+    if (p.startsWith("/services") || p.startsWith("/solutions") || p.startsWith("/capabilities") || p.startsWith("/what-we-do")) return "services";
+    if (p.startsWith("/product") || p.startsWith("/shop") || p.startsWith("/store") || p.startsWith("/catalog") || p.startsWith("/collection") || p.startsWith("/item")) return "products";
+    if (p.startsWith("/feature") || p.startsWith("/how-it-works") || p.startsWith("/why-us")) return "features";
+    if (p.startsWith("/case-stud") || p.startsWith("/portfolio") || p.startsWith("/project") || p.startsWith("/customer") || p.startsWith("/client") || p.startsWith("/testimonial") || p.startsWith("/review")) return "social_proof";
+    if (p.startsWith("/faq") || p.startsWith("/help") || p.startsWith("/support") || p.startsWith("/knowledge")) return "faq";
+    if (p.startsWith("/doc") || p.startsWith("/api") || p.startsWith("/developer") || p.startsWith("/guide")) return "documentation";
+    if (p.startsWith("/career") || p.startsWith("/job") || p.startsWith("/team") || p.startsWith("/leadership")) return "team";
+    if (p.startsWith("/blog") || p.startsWith("/post") || p.startsWith("/news") || p.startsWith("/article") || p.startsWith("/insight")) return "blog";
+    if (p.startsWith("/privacy") || p.startsWith("/term") || p.startsWith("/legal") || p.startsWith("/security") || p.startsWith("/refund") || p.startsWith("/shipping")) return "legal";
+    return "general";
+  }
+
+  /**
+   * Calculates strategic priority for a URL with intelligent business weighting
+   */
+  public static calculatePriority(
+    url: string,
+    discoveryMethod: QueuedUrlItem["discoveryMethod"],
+    existingCategoryCount = 0
+  ): number {
     try {
       const parsed = new URL(url);
       const path = parsed.pathname.toLowerCase().replace(/\/$/, "");
+      const category = this.categorizePath(path);
 
-      if (path === "" || path === "/" || path === "/index.html" || path === "/home") {
-        return 100; // Homepage is highest priority
+      if (category === "homepage") {
+        return 100; // Homepage is always authoritative anchor
       }
 
-      // Core High-Value Nav Pages
-      if (
-        path.startsWith("/about") ||
-        path.startsWith("/contact") ||
-        path.startsWith("/services") ||
-        path.startsWith("/solutions") ||
-        path.startsWith("/features") ||
-        path.startsWith("/pricing") ||
-        path.startsWith("/products")
-      ) {
-        return 85;
+      let baseScore = 35;
+      switch (category) {
+        case "about":
+        case "contact":
+        case "pricing":
+          baseScore = 90;
+          break;
+        case "services":
+        case "products":
+          baseScore = 88;
+          break;
+        case "features":
+          baseScore = 84;
+          break;
+        case "social_proof":
+          baseScore = 80;
+          break;
+        case "faq":
+        case "documentation":
+          baseScore = 78;
+          break;
+        case "team":
+          baseScore = 70;
+          break;
+        case "blog":
+          baseScore = 55;
+          break;
+        case "legal":
+          baseScore = 42;
+          break;
+        default:
+          baseScore = 35;
       }
 
-      // Documentation, APIs, FAQs
-      if (
-        path.startsWith("/docs") ||
-        path.startsWith("/documentation") ||
-        path.startsWith("/faq") ||
-        path.startsWith("/help") ||
-        path.startsWith("/api")
-      ) {
-        return 75;
+      // Bonus for navigation discovery (curated by website creator)
+      if (discoveryMethod === "navigation") baseScore += 8;
+      else if (discoveryMethod === "sitemap") baseScore += 4;
+
+      // Diversity penalty: If a category already has 2+ queued items, discount it
+      // so unrepresented categories (like pricing, contact, services) are prioritized
+      if (existingCategoryCount > 1) {
+        baseScore -= Math.min(25, (existingCategoryCount - 1) * 8);
       }
 
-      // Content & Stories
-      if (path.startsWith("/blog") || path.startsWith("/news") || path.startsWith("/case-studies") || path.startsWith("/portfolio")) {
-        return 60;
-      }
-
-      // Legal & Policies
-      if (path.startsWith("/privacy") || path.startsWith("/terms") || path.startsWith("/legal") || path.startsWith("/security")) {
-        return 40;
-      }
-
-      // Discovery Method bonus
-      if (discoveryMethod === "navigation") return 70;
-      if (discoveryMethod === "sitemap") return 55;
-
-      return 35;
+      return Math.max(10, Math.min(100, baseScore));
     } catch {
       return 20;
     }
@@ -138,7 +171,14 @@ export class CrawlQueueService {
     }
 
     this.enqueuedSet.add(normalized);
-    const priority = CrawlQueueService.calculatePriority(normalized, discoveryMethod);
+    let category = "general";
+    try {
+      category = CrawlQueueService.categorizePath(new URL(normalized).pathname);
+    } catch {}
+    const existingCount = this.categoryCounts.get(category) || 0;
+    this.categoryCounts.set(category, existingCount + 1);
+
+    const priority = CrawlQueueService.calculatePriority(normalized, discoveryMethod, existingCount);
 
     const item: QueuedUrlItem = {
       url: normalized,

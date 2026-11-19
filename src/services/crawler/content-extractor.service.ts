@@ -205,6 +205,42 @@ export class ContentExtractorService {
       }
     });
 
+    // 7b. Expand Link Discovery via <link rel="canonical|next|prev"> and data-href/data-url
+    $("link[rel='canonical'], link[rel='next'], link[rel='prev']").each((_, el) => {
+      const relHref = $(el).attr("href");
+      if (!relHref) return;
+      const normalizedHref = UrlNormalizerService.normalize(relHref, currentUrl);
+      if (!normalizedHref) return;
+      const isInternal = UrlNormalizerService.isInternalDomain(normalizedHref, rootDomain);
+      if (isInternal && !links.some((l) => l.href === normalizedHref)) {
+        links.push({
+          text: $(el).attr("rel") || "rel-link",
+          href: normalizedHref,
+          internal: true,
+          nofollow: false,
+          location: "head",
+        });
+      }
+    });
+
+    $("[data-href], [data-url]").each((_, el) => {
+      const rawHref = $(el).attr("data-href") || $(el).attr("data-url");
+      if (!rawHref) return;
+      const normalizedHref = UrlNormalizerService.normalize(rawHref, currentUrl);
+      if (!normalizedHref) return;
+      const isInternal = UrlNormalizerService.isInternalDomain(normalizedHref, rootDomain);
+      if (!links.some((l) => l.href === normalizedHref)) {
+        const text = $(el).text().replace(/\s+/g, " ").trim() || "data-link";
+        links.push({
+          text: text.slice(0, 100),
+          href: normalizedHref,
+          internal: isInternal,
+          nofollow: false,
+          location: "body",
+        });
+      }
+    });
+
     // 8. FAQs from <details> or accordion components
     const faqs: ExtractedPageContent["faqs"] = [];
     $("details").each((_, el) => {
@@ -324,6 +360,19 @@ export class ContentExtractorService {
       }
     });
 
+    // 12b. Physical Address Extraction
+    const extractedAddresses: string[] = [];
+    $("address, [itemprop='address'], [class*='address'], [id*='address']").each((_, el) => {
+      if ($(el).is("body, main, #__next, #root")) return;
+      const addrText = $(el).text().replace(/\s+/g, " ").trim();
+      if (addrText.length >= 10 && addrText.length <= 250 && /\d+/.test(addrText)) {
+        if (!addrText.includes("function()") && !addrText.includes("{") && !extractedAddresses.includes(addrText)) {
+          extractedAddresses.push(addrText);
+        }
+      }
+    });
+    const cleanAddresses = extractedAddresses.slice(0, 5);
+
     // 13. Clean text vs Main content text
     // Clone main content area without script/style/nav/footer for pure mainContentText
     const mainClone = $("main, article, #content, .content, #main, .main").first().clone();
@@ -362,6 +411,7 @@ export class ContentExtractorService {
         emails: cleanEmails,
         phones: cleanPhones,
         socialLinks,
+        addresses: cleanAddresses,
       },
     };
   }
