@@ -26,7 +26,16 @@ export class MediaExtractorService {
     const seenImageUrls = new Set<string>();
 
     $("img").each((_, el) => {
-      const rawSrc = $(el).attr("src") || $(el).attr("data-src");
+      let rawSrc = $(el).attr("src") || $(el).attr("data-src") || $(el).attr("data-lazy-src") || $(el).attr("data-original");
+      if (!rawSrc || rawSrc.startsWith("data:")) {
+        const srcset = $(el).attr("srcset") || $(el).attr("data-srcset");
+        if (srcset) {
+          const firstCandidate = srcset.split(",")[0]?.trim().split(/\s+/)[0];
+          if (firstCandidate && !firstCandidate.startsWith("data:")) {
+            rawSrc = firstCandidate;
+          }
+        }
+      }
       if (!rawSrc || rawSrc.startsWith("data:")) return;
 
       const normalized = UrlNormalizerService.normalize(rawSrc, currentUrl);
@@ -56,14 +65,60 @@ export class MediaExtractorService {
       });
     });
 
-    // 2. SVGs (Inline & named icons)
+    // Also scan OpenGraph og:image and twitter:image banners
+    $('meta[property="og:image"], meta[name="twitter:image"]').each((_, metaEl) => {
+      const content = $(metaEl).attr("content");
+      if (content && !content.startsWith("data:")) {
+        const normalized = UrlNormalizerService.normalize(content, currentUrl);
+        if (normalized && !seenImageUrls.has(normalized)) {
+          seenImageUrls.add(normalized);
+          images.push({
+            url: normalized,
+            alt: "Social Share Card",
+            format: "png",
+            loading: "eager",
+          });
+        }
+      }
+    });
+
+    // 2. SVGs (Inline & named vector icons)
     const svgs: ExtractedMediaData["svgs"] = [];
+    const seenSvgKeys = new Set<string>();
+
     $("svg").each((i, el) => {
-      if (svgs.length >= 25) return false;
-      const ariaLabel = $(el).attr("aria-label") || $(el).attr("aria-labelledby") || $(el).attr("class") || `icon_${i + 1}`;
-      svgs.push({
-        name: ariaLabel.slice(0, 40),
-      });
+      if (svgs.length >= 40) return false;
+
+      const ariaLabel = $(el).attr("aria-label") || $(el).attr("aria-labelledby") || $(el).attr("title");
+      const className = $(el).attr("class") || "";
+      const idAttr = $(el).attr("id");
+
+      let name = "";
+      const lucideMatch = className.match(/lucide-([a-z0-9-]+)/i);
+      if (lucideMatch) {
+        name =
+          lucideMatch[1]
+            .split("-")
+            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(" ") + " Icon";
+      } else if (ariaLabel && ariaLabel.trim().length > 0) {
+        name = ariaLabel.trim();
+      } else if (idAttr) {
+        name = idAttr;
+      } else {
+        name = `Vector Icon ${i + 1}`;
+      }
+
+      const dedupKey = name.toLowerCase();
+      if (!seenSvgKeys.has(dedupKey)) {
+        seenSvgKeys.add(dedupKey);
+
+        const rawContent = $.html(el);
+        svgs.push({
+          name: name.slice(0, 50),
+          content: rawContent && rawContent.length < 50000 ? rawContent : undefined,
+        });
+      }
     });
 
     // 3. Videos (HTML5, YouTube, Vimeo)

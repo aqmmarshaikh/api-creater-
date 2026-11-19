@@ -91,6 +91,46 @@ export default function AdminAlertsPage() {
         </div>
       )}
 
+      {/* Security Threat Shield & Abuse Protection Card */}
+      <Card className="border-border bg-card">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Shield className="h-4 w-4 text-primary" />
+            Security Threat Shield & SSRF Defense Status
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Multi-tier perimeter defense guarding crawler engines, CloneForge harvester, and API gateways against internal network probes.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
+            <div className="p-3 bg-secondary/30 rounded-lg border border-border space-y-1">
+              <span className="text-[10px] text-muted-foreground uppercase block">SSRF & Metadata Shield</span>
+              <span className="font-bold text-emerald-500 block">ARMED & ACTIVE</span>
+              <span className="text-[11px] text-muted-foreground block">
+                Blocks 169.254.169.254, RFC1918 subnets & DNS-rebinding.
+              </span>
+            </div>
+            <div className="p-3 bg-secondary/30 rounded-lg border border-border space-y-1">
+              <span className="text-[10px] text-muted-foreground uppercase block">Session Token Revocation</span>
+              <span className="font-bold text-emerald-500 block">ENFORCED</span>
+              <span className="text-[11px] text-muted-foreground block">
+                Immediate invalidation via Firebase Admin checkRevoked.
+              </span>
+            </div>
+            <div className="p-3 bg-secondary/30 rounded-lg border border-border space-y-1">
+              <span className="text-[10px] text-muted-foreground uppercase block">Active Threats Monitored</span>
+              <span className="font-bold text-foreground block">
+                {alerts.filter((a) => a.type.includes("THREAT") || a.type.includes("SSRF")).length} Detected
+              </span>
+              <span className="text-[11px] text-muted-foreground block">
+                Real-time capture into security_threat_logs.
+              </span>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Alerts Stream */}
       <div className="space-y-3">
         {loading ? (

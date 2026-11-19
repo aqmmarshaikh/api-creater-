@@ -67,6 +67,10 @@ export async function GET(request: NextRequest) {
     services: snapshot.extractedServices,
     pricingPlans: snapshot.extractedPricingPlans,
     reviews: snapshot.extractedReviews,
+    discoveredApis: snapshot.discoveredApis,
+    detectedIntegrations: snapshot.detectedIntegrations,
+    richMediaMatrix: snapshot.richMediaMatrix,
+    securityPosture: snapshot.securityPosture,
     completenessReport: snapshot.completenessReport,
     dataConflicts: snapshot.dataConflicts,
     pagesOverview: {

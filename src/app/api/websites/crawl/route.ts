@@ -5,6 +5,7 @@ import { SnapshotDataService } from "@/services/snapshot-data.service";
 import { ApiPermission } from "@/types/permissions";
 import { UrlNormalizerService } from "@/services/crawler/url-normalizer.service";
 import { CrawlJobService } from "@/services/crawler/crawl-job.service";
+import { AdminDataService } from "@/services/admin-data.service";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,21 @@ async function handleApiKeyGeneration(
 
 export async function POST(request: NextRequest) {
   try {
+    // 0. Enforce Global Emergency Kill-Switches
+    const flags = await AdminDataService.getGlobalSystemFlags();
+    if (flags.maintenanceMode) {
+      return NextResponse.json(
+        { success: false, error: "Platform maintenance active. Crawler is temporarily unavailable." },
+        { status: 503 }
+      );
+    }
+    if (!flags.deepCrawlerEnabled) {
+      return NextResponse.json(
+        { success: false, error: "Deep Crawler engine is temporarily disabled by platform administration." },
+        { status: 503 }
+      );
+    }
+
     const body = await request.json();
     const { url, userId, maxPages, generateApiKey, apiName, permissions } = body;
 
@@ -85,6 +101,17 @@ export async function POST(request: NextRequest) {
     }
 
     const effectiveUserId = userId || "dev_user_local";
+
+    // 0.1 Check User Governance
+    if (effectiveUserId && effectiveUserId !== "dev_user_local") {
+      const governance = await AdminDataService.getUserGovernance(effectiveUserId);
+      if (governance.canUseDeepCrawler === false) {
+        return NextResponse.json(
+          { success: false, error: "Deep Crawler access has been disabled for your account by an administrator." },
+          { status: 403 }
+        );
+      }
+    }
     const wantsStream =
       request.headers.get("accept")?.includes("text/event-stream") ||
       request.nextUrl.searchParams.get("stream") === "true";

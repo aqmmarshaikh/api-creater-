@@ -29,6 +29,8 @@ export async function GET(request: NextRequest) {
     {
       technologies,
       count: technologies.length,
+      detectedIntegrations: snapshot?.detectedIntegrations || [],
+      securityPosture: snapshot?.securityPosture || undefined,
     },
     auth
   );

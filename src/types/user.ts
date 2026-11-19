@@ -2,6 +2,15 @@ export type UserRole = "user" | "admin";
 export type UserStatus = "active" | "suspended" | "disabled";
 export type AuthStatus = "INITIALIZING" | "AUTHENTICATED" | "UNAUTHENTICATED" | "ERROR";
 
+export interface UserGovernanceConfig {
+  dailyCloneLimit?: number; // e.g. 5, 20, 100, -1 for unlimited
+  canUseCloneForge?: boolean; // default true
+  canUseDeepCrawler?: boolean; // default true
+  canUseApiKeys?: boolean; // default true
+  maxApiKeySlots?: number;
+  sessionsRevokedAt?: number;
+}
+
 export interface UserProfile {
   uid: string;
   email: string;
@@ -11,6 +20,7 @@ export interface UserProfile {
   status: UserStatus;
   apiSlotLimit: number;
   activeApiCount: number;
+  governance?: UserGovernanceConfig;
   createdAt: string | number | Date;
   updatedAt: string | number | Date;
   lastLoginAt: string | number | Date;

@@ -1,5 +1,5 @@
-import { getAdminFirestore } from "@/lib/firebase/admin";
-import { UserProfile, UserRole, UserStatus } from "@/types/user";
+import { getAdminFirestore, getAdminAuth } from "@/lib/firebase/admin";
+import { UserProfile, UserRole, UserStatus, UserGovernanceConfig } from "@/types/user";
 import { ApiKeyRecord } from "@/types/api-key";
 import { RequestLogRecord } from "@/types/request-log";
 
@@ -380,7 +380,11 @@ export class AdminDataService {
    */
   static async updateUserStatus(
     targetUid: string,
-    updates: { status?: UserStatus; role?: UserRole }
+    updates: {
+      status?: UserStatus;
+      role?: UserRole;
+      governance?: UserGovernanceConfig;
+    }
   ): Promise<void> {
     const adminDb = getAdminFirestore();
     const docRef = adminDb.collection("users").doc(targetUid);
@@ -388,6 +392,79 @@ export class AdminDataService {
       ...updates,
       updatedAt: new Date(),
     });
+  }
+
+  /**
+   * Revokes all active refresh tokens for a user, immediately invalidating their session everywhere.
+   */
+  static async revokeUserSessions(targetUid: string): Promise<void> {
+    const adminAuth = getAdminAuth();
+    await adminAuth.revokeRefreshTokens(targetUid);
+    const adminDb = getAdminFirestore();
+    await adminDb.collection("users").doc(targetUid).update({
+      "governance.sessionsRevokedAt": Date.now(),
+      updatedAt: new Date(),
+    });
+  }
+
+  /**
+   * Retrieves governance configuration for a specific user, with enterprise-safe defaults.
+   */
+  static async getUserGovernance(targetUid: string): Promise<UserGovernanceConfig> {
+    try {
+      const adminDb = getAdminFirestore();
+      const doc = await adminDb.collection("users").doc(targetUid).get();
+      if (!doc.exists) {
+        return {
+          dailyCloneLimit: 10,
+          canUseCloneForge: true,
+          canUseDeepCrawler: true,
+          canUseApiKeys: true,
+          maxApiKeySlots: 5,
+        };
+      }
+      const data = doc.data();
+      return {
+        dailyCloneLimit: data?.governance?.dailyCloneLimit ?? 10,
+        canUseCloneForge: data?.governance?.canUseCloneForge ?? true,
+        canUseDeepCrawler: data?.governance?.canUseDeepCrawler ?? true,
+        canUseApiKeys: data?.governance?.canUseApiKeys ?? true,
+        maxApiKeySlots: data?.governance?.maxApiKeySlots ?? 5,
+        sessionsRevokedAt: data?.governance?.sessionsRevokedAt,
+      };
+    } catch {
+      return {
+        dailyCloneLimit: 10,
+        canUseCloneForge: true,
+        canUseDeepCrawler: true,
+        canUseApiKeys: true,
+        maxApiKeySlots: 5,
+      };
+    }
+  }
+
+  /**
+   * Logs security threat events (SSRF, malicious probe, rate abuse) for admin security audit.
+   */
+  static async recordSecurityThreat(threat: {
+    type: "SSRF_PROBE" | "RESTRICTED_IP" | "RATE_ABUSE" | "SUSPICIOUS_PAYLOAD";
+    severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+    message: string;
+    targetUrl?: string;
+    sourceIp?: string;
+    userUid?: string;
+    timestamp?: number;
+  }): Promise<void> {
+    try {
+      const adminDb = getAdminFirestore();
+      await adminDb.collection("security_threat_logs").add({
+        ...threat,
+        timestamp: threat.timestamp || Date.now(),
+        createdAt: new Date(),
+      });
+    } catch (e) {
+      console.warn("[AdminDataService.recordSecurityThreat] Warning:", e);
+    }
   }
 
   /**
@@ -663,6 +740,31 @@ export class AdminDataService {
         });
       }
 
+      // Security Threats & SSRF Shield Guard Probes
+      try {
+        const adminDb = getAdminFirestore();
+        const threatsSnap = await adminDb
+          .collection("security_threat_logs")
+          .orderBy("timestamp", "desc")
+          .limit(10)
+          .get();
+
+        threatsSnap.forEach((doc) => {
+          const t = doc.data();
+          alerts.unshift({
+            id: `threat_${doc.id}`,
+            type: t.type || "SECURITY_THREAT",
+            severity: t.severity || "HIGH",
+            message: `[SECURITY SHIELD] ${t.message}${t.targetUrl ? ` (${t.targetUrl})` : ""}`,
+            timestamp: t.timestamp || Date.now(),
+            source: "SSRF Shield Guard",
+            resolved: false,
+          });
+        });
+      } catch {
+        // Ignored if collection is unindexed or empty
+      }
+
       if (alerts.length === 0) {
         alerts.push({
           id: "alert_all_healthy",
@@ -839,6 +941,52 @@ export class AdminDataService {
     }
 
     return { results, totalDeleted };
+  }
+
+  /**
+   * Retrieves global system kill-switches and platform flags
+   */
+  static async getGlobalSystemFlags(): Promise<{
+    cloneForgeEnabled: boolean;
+    deepCrawlerEnabled: boolean;
+    publicSignupsEnabled: boolean;
+    maintenanceMode: boolean;
+    bannerNotice?: string;
+    lastUpdatedBy?: string;
+    updatedAt?: number;
+  }> {
+    const adminDb = getAdminFirestore();
+    const doc = await adminDb.collection("system_settings").doc("global_flags").get().catch(() => null);
+    if (!doc || !doc.exists) {
+      return {
+        cloneForgeEnabled: true,
+        deepCrawlerEnabled: true,
+        publicSignupsEnabled: true,
+        maintenanceMode: false,
+        bannerNotice: "",
+        updatedAt: Date.now(),
+      };
+    }
+    return doc.data() as any;
+  }
+
+  /**
+   * Updates global emergency kill-switches and platform flags
+   */
+  static async updateGlobalSystemFlags(
+    flags: Record<string, any>,
+    adminEmail?: string
+  ): Promise<any> {
+    const adminDb = getAdminFirestore();
+    const current = await this.getGlobalSystemFlags();
+    const updated = {
+      ...current,
+      ...flags,
+      lastUpdatedBy: adminEmail || "admin@techyboy.dev",
+      updatedAt: Date.now(),
+    };
+    await adminDb.collection("system_settings").doc("global_flags").set(updated, { merge: true });
+    return updated;
   }
 
   private static formatBytes(bytes: number): string {

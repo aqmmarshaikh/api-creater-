@@ -38,6 +38,9 @@ export async function GET(request: NextRequest) {
   const allServices = pages.flatMap((p) => p.services || []);
   const allPricingPlans = pages.flatMap((p) => p.pricingPlans || []);
   const allReviews = pages.flatMap((p) => p.reviews || []);
+  const allDiscoveredApis = pages.flatMap((p) => p.discoveredApis || []);
+  const allVideos = pages.flatMap((p) => p.videos || []);
+  const allAudios = pages.flatMap((p) => p.audios || []);
 
   return GatewayService.formatResponse(
     {
@@ -50,6 +53,9 @@ export async function GET(request: NextRequest) {
       services: allServices,
       pricingPlans: allPricingPlans,
       reviews: allReviews,
+      discoveredApis: allDiscoveredApis,
+      videos: allVideos,
+      audios: allAudios,
       stats: {
         totalHeadings: allHeadings.length,
         totalParagraphs: allParagraphs.length,
@@ -59,6 +65,9 @@ export async function GET(request: NextRequest) {
         totalServices: allServices.length,
         totalPricingPlans: allPricingPlans.length,
         totalReviews: allReviews.length,
+        totalDiscoveredApis: allDiscoveredApis.length,
+        totalVideos: allVideos.length,
+        totalAudios: allAudios.length,
       },
     },
     auth

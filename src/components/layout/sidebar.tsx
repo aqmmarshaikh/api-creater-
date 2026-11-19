@@ -20,6 +20,7 @@ import {
   MessageSquareText,
   GitCompare,
   Clock,
+  Wand2,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -35,6 +36,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
     { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
     { name: "API Keys", href: "/dashboard/apis", icon: Key },
     { name: "Websites", href: "/dashboard/websites", icon: Globe },
+    { name: "CloneForge AI", href: "/dashboard/clone-forge", icon: Wand2 },
     { name: "Compare Diff", href: "/dashboard/diff", icon: GitCompare },
     { name: "Auto-Crawl Schedule", href: "/dashboard/schedules", icon: Clock },
     { name: "Logs", href: "/dashboard/logs", icon: FileText },

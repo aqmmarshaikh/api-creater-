@@ -12,6 +12,10 @@ import { ProvenanceTrackerService } from "../src/services/crawler/provenance-tra
 import { ContentExtractorService } from "../src/services/crawler/content-extractor.service.ts";
 import { CrawlQueueService } from "../src/services/crawler/crawl-queue.service.ts";
 import { UrlNormalizerService } from "../src/services/crawler/url-normalizer.service.ts";
+import { ApiHarvesterService } from "../src/services/crawler/api-harvester.service.ts";
+import { IntegrationsDetectorService } from "../src/services/crawler/integrations-detector.service.ts";
+import { RichMediaService } from "../src/services/crawler/rich-media.service.ts";
+import { SecurityAuditService } from "../src/services/crawler/security-audit.service.ts";
 
 test("NEXT-GEN CRAWLING & DEEP DATA EXTRACTION SUITE", async (t) => {
   // ==========================================
@@ -530,5 +534,187 @@ test("NEXT-GEN CRAWLING & DEEP DATA EXTRACTION SUITE", async (t) => {
     assert.ok(report.formula.includes("Weighted aggregate"));
     assert.equal(report.breakdown.provenanceScorePct, 100);
     assert.ok(report.strengths.length > 0);
+  });
+
+  // ==========================================
+  // 12. API HARVESTER TESTS (REVERSE-ENGINEERING)
+  // ==========================================
+  await t.test("12. ApiHarvester: extracts network APIs, script routes, Next.js manifests, and forms", () => {
+    const html = `
+      <html>
+        <head>
+          <script>
+            const fetchConfig = {
+              catalogUrl: "/api/v2/catalog/items",
+              authEndpoint: "/api/v1/auth/login",
+              gql: "/graphql"
+            };
+          </script>
+          <script id="__NEXT_DATA__" type="application/json">
+            {
+              "page": "/api/v1/user/settings",
+              "query": {}
+            }
+          </script>
+        </head>
+        <body>
+          <form action="/api/v1/newsletter/subscribe" method="POST">
+            <input type="email" name="email" required />
+            <input type="text" name="firstName" />
+            <button type="submit">Join</button>
+          </form>
+        </body>
+      </html>
+    `;
+    const $ = cheerio.load(html);
+    const interceptedNetwork = [
+      {
+        url: "https://example.com/api/v1/analytics/realtime?period=day&limit=10",
+        data: { activeUsers: 42, latency: 15 },
+      },
+    ];
+
+    const apis = ApiHarvesterService.extract($, "https://example.com/dashboard", "example.com", html, interceptedNetwork);
+
+    assert.ok(apis.length >= 4);
+
+    // Verify intercepted network API
+    const netApi = apis.find((a) => a.discoveryMethod === "network_interception");
+    assert.ok(netApi);
+    assert.equal(netApi.endpoint, "/api/v1/analytics/realtime");
+    assert.ok(netApi.parameters?.includes("period"));
+    assert.ok(netApi.sampleResponseSnippet?.includes("activeUsers"));
+
+    // Verify script bundle extraction
+    const scriptApi = apis.find((a) => a.endpoint === "/api/v2/catalog/items");
+    assert.ok(scriptApi);
+    assert.equal(scriptApi.discoveryMethod, "script_analysis");
+
+    // Verify Next.js manifest
+    const nextApi = apis.find((a) => a.endpoint === "/api/v1/user/settings");
+    assert.ok(nextApi);
+
+    // Verify form action extraction
+    const formApi = apis.find((a) => a.endpoint === "/api/v1/newsletter/subscribe");
+    assert.ok(formApi);
+    assert.equal(formApi.method, "POST");
+    assert.equal(formApi.discoveryMethod, "form_action");
+    assert.deepEqual(formApi.parameters, ["email", "firstName"]);
+  });
+
+  // ==========================================
+  // 13. INTEGRATIONS DETECTOR TESTS
+  // ==========================================
+  await t.test("13. IntegrationsDetector: detects Stripe, Google Analytics, Intercom, and Crisp", () => {
+    const html = `
+      <html>
+        <head>
+          <script src="https://js.stripe.com/v3/"></script>
+          <script src="https://www.googletagmanager.com/gtag/js?id=G-XYZ123"></script>
+          <script>
+            window.Intercom("boot", { app_id: "abc12345" });
+          </script>
+        </head>
+        <body>
+          <a href="https://wa.me/15551234567">Chat on WhatsApp</a>
+        </body>
+      </html>
+    `;
+    const $ = cheerio.load(html);
+    const integrations = IntegrationsDetectorService.detect($, html);
+
+    const names = integrations.map((i) => i.name);
+    assert.ok(names.includes("Stripe"));
+    assert.ok(names.includes("Google Analytics / Tag Manager"));
+    assert.ok(names.includes("Intercom"));
+    assert.ok(names.includes("WhatsApp Chat"));
+
+    const stripe = integrations.find((i) => i.name === "Stripe");
+    assert.equal(stripe?.category, "payment");
+    assert.equal(stripe?.confidence, "high");
+  });
+
+  // ==========================================
+  // 14. RICH MEDIA EXTRACTOR TESTS
+  // ==========================================
+  await t.test("14. RichMediaService: extracts YouTube, Vimeo, Loom, HTML5 video, audios and aggregates matrix", () => {
+    const html = `
+      <html>
+        <body>
+          <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="Rick Astley Video"></iframe>
+          <iframe src="https://player.vimeo.com/video/76979871" title="Vimeo Showcase"></iframe>
+          <iframe src="https://www.loom.com/embed/ab12cd34ef56" title="Loom Demo"></iframe>
+          <video src="/media/promo.mp4" aria-label="Promo Video">
+            <source src="/media/promo.mp4" type="video/mp4" />
+          </video>
+          <audio src="https://example.com/podcasts/episode-1.mp3"></audio>
+          <a href="/downloads/sample-track.wav">Download Track</a>
+        </body>
+      </html>
+    `;
+    const $ = cheerio.load(html);
+    const extracted = RichMediaService.extract($, "https://example.com/tutorials");
+
+    assert.equal(extracted.videos.length, 4);
+    assert.equal(extracted.audios.length, 2);
+
+    const yt = extracted.videos.find((v) => v.provider === "youtube");
+    assert.ok(yt);
+    assert.equal(yt.videoId, "dQw4w9WgXcQ");
+    assert.equal(yt.title, "Rick Astley Video");
+
+    const vimeo = extracted.videos.find((v) => v.provider === "vimeo");
+    assert.ok(vimeo);
+    assert.equal(vimeo.videoId, "76979871");
+
+    const loom = extracted.videos.find((v) => v.provider === "loom");
+    assert.ok(loom);
+    assert.equal(loom.url, "https://www.loom.com/share/ab12cd34ef56");
+
+    const mockPages = [
+      {
+        videos: extracted.videos,
+        audios: extracted.audios,
+        media: {
+          images: [{ url: "https://example.com/1.png" }, { url: "https://example.com/2.png" }],
+          svgs: [{ content: "<svg></svg>" }],
+        },
+      },
+    ];
+
+    const matrix = RichMediaService.aggregateMatrix(mockPages);
+    assert.equal(matrix.videos.length, 4);
+    assert.equal(matrix.audios.length, 2);
+    assert.equal(matrix.totalImagesCount, 2);
+    assert.equal(matrix.totalSvgsCount, 1);
+  });
+
+  // ==========================================
+  // 15. SECURITY AUDIT TESTS
+  // ==========================================
+  await t.test("15. SecurityAuditService: evaluates HTTPS, HSTS, CSP, X-Frame-Options, and nosniff", () => {
+    // 1. Fully secured HTTPS headers
+    const secureHeaders = new Headers({
+      "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+      "content-security-policy": "default-src 'self'",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+    });
+
+    const secureAudit = SecurityAuditService.evaluate("https://example.com", secureHeaders);
+    assert.equal(secureAudit.isHttps, true);
+    assert.equal(secureAudit.hstsHeaderPresent, true);
+    assert.equal(secureAudit.contentSecurityPolicyPresent, true);
+    assert.equal(secureAudit.antiClickjackingPresent, true);
+    assert.equal(secureAudit.nosniffPresent, true);
+    assert.equal(secureAudit.securityScore, 100);
+    assert.equal(secureAudit.recommendations.length, 0);
+
+    // 2. Insecure HTTP with missing headers
+    const insecureHeaders = new Headers({});
+    const insecureAudit = SecurityAuditService.evaluate("http://unencrypted.com", insecureHeaders);
+    assert.equal(insecureAudit.isHttps, false);
+    assert.equal(insecureAudit.securityScore, 0);
+    assert.ok(insecureAudit.recommendations.length >= 4);
   });
 });

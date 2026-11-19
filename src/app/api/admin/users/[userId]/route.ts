@@ -62,22 +62,42 @@ export async function PATCH(
   const userId = params.userId;
   try {
     const body = await req.json();
-    const { status, role } = body;
+    const { status, role, governance, action } = body;
 
-    await AdminDataService.updateUserStatus(userId, { status, role });
+    // 1. Force Logout Everywhere (Revoke All Refresh Tokens)
+    if (action === "REVOKE_SESSIONS") {
+      await AdminDataService.revokeUserSessions(userId);
+
+      await AdminAuditRepository.logAction({
+        adminUid: auth.uid || "admin",
+        adminEmail: auth.email || "admin@techyboy.dev",
+        action: "REVOKE_ALL_SESSIONS",
+        target: userId,
+        metadata: { timestamp: Date.now() },
+        timestamp: Date.now(),
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: "All user refresh tokens and active sessions have been revoked.",
+      });
+    }
+
+    // 2. Update Status, Role, and Governance
+    await AdminDataService.updateUserStatus(userId, { status, role, governance });
 
     await AdminAuditRepository.logAction({
       adminUid: auth.uid || "admin",
       adminEmail: auth.email || "admin@techyboy.dev",
-      action: "UPDATE_USER_STATUS",
+      action: governance ? "UPDATE_USER_GOVERNANCE" : "UPDATE_USER_STATUS",
       target: userId,
-      metadata: { status, role },
+      metadata: { status, role, governance },
       timestamp: Date.now(),
     });
 
     return NextResponse.json({
       success: true,
-      message: "User status updated successfully.",
+      message: "User profile and governance updated successfully.",
     });
   } catch (err: any) {
     console.error(`[PATCH /api/admin/users/${userId}] Error:`, err);

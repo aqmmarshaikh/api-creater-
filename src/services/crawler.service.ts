@@ -14,6 +14,11 @@ import {
   ExtractedPricingPlan,
   ExtractedReview,
   PublicContactInfo,
+  DiscoveredApiEndpoint,
+  DetectedIntegration,
+  RichMediaVideo,
+  RichMediaAssetMatrix,
+  SecurityPostureAudit,
 } from "@/types/snapshot";
 import { SnapshotDataService } from "./snapshot-data.service";
 import { AiAnalysisService } from "./ai-analysis.service";
@@ -39,6 +44,10 @@ import { ServicesExtractorService } from "./crawler/services-extractor.service";
 import { ReviewsExtractorService } from "./crawler/reviews-extractor.service";
 import { BusinessExtractorService } from "./crawler/business-extractor.service";
 import { ProvenanceTrackerService } from "./crawler/provenance-tracker.service";
+import { ApiHarvesterService } from "./crawler/api-harvester.service";
+import { IntegrationsDetectorService } from "./crawler/integrations-detector.service";
+import { RichMediaService } from "./crawler/rich-media.service";
+import { SecurityAuditService } from "./crawler/security-audit.service";
 
 export interface CrawlResult {
   snapshot: WebsiteSnapshotRecord;
@@ -351,32 +360,27 @@ export class CrawlerService {
     const allExtractedServices: ExtractedService[] = [];
     const allExtractedPricingPlans: ExtractedPricingPlan[] = [];
     const allExtractedReviews: ExtractedReview[] = [];
+    const allDiscoveredApis: DiscoveredApiEndpoint[] = [];
+    const allDetectedIntegrations = new Map<string, DetectedIntegration>();
     const allStructuredDataItems: any[] = [];
     const seenProductKeys = new Set<string>();
     const seenServiceKeys = new Set<string>();
     const seenPlanKeys = new Set<string>();
     const seenReviewKeys = new Set<string>();
+    const seenApiKeys = new Set<string>();
 
+    let securityPosture: SecurityPostureAudit | undefined = undefined;
     let rootPageCheerio: cheerio.CheerioAPI | null = null;
     let siteTitle = domain;
     let siteDescription = "";
     let totalLatency = 0;
 
-    // 4. Crawl Loop with Controlled Priority Budget
-    while (crawlQueue.size > 0 && pages.length < maxPagesToCrawl) {
-      // Check for user cancellation
-      if (options?.abortSignal?.aborted) {
-        warnings.push("Crawl aborted by user request.");
-        await emitProgress("cancelled", "Crawl cancelled by user.", null, crawlQueue.totalDiscovered, crawlQueue.size);
-        break;
-      }
+    // 4. Ultra-Fast Parallel Concurrency Pipeline (Controlled Concurrency: 3 Workers)
+    const CONCURRENCY_LIMIT = 3;
+    let activeWorkers = 0;
 
-      const nextItem = crawlQueue.dequeue();
-      if (!nextItem) break;
-
-      const currentUrl = nextItem.url;
-      if (deduplicator.hasVisitedUrl(currentUrl)) continue;
-      deduplicator.markUrlVisited(currentUrl);
+    const processSinglePage = async (item: { url: string; depth: number }): Promise<void> => {
+      const currentUrl = item.url;
       pagesAttempted++;
 
       await emitProgress(
@@ -410,7 +414,7 @@ export class CrawlerService {
           crawlQueue.totalDiscovered,
           crawlQueue.size
         );
-        continue;
+        return;
       }
 
       // Fetch with security validation and exponential retry
@@ -434,11 +438,16 @@ export class CrawlerService {
           crawlQueue.totalDiscovered,
           crawlQueue.size
         );
-        continue;
+        return;
       }
 
       pagesSuccessful++;
       totalLatency += fetchResult.timingMs;
+
+      // Security Audit (on root/initial domain response headers)
+      if (!securityPosture && fetchResult.headers) {
+        securityPosture = SecurityAuditService.evaluate(currentUrl, fetchResult.headers);
+      }
 
       let html = fetchResult.html;
       let usedBrowser = false;
@@ -485,7 +494,7 @@ export class CrawlerService {
       const pageTitle = $("title").text().trim() || $("meta[property='og:title']").attr("content") || domain;
       const pageDesc = $("meta[name='description']").attr("content") || $("meta[property='og:description']").attr("content") || "";
 
-      if (pages.length === 0) {
+      if (!rootPageCheerio) {
         siteTitle = pageTitle;
         siteDescription = pageDesc;
         rootPageCheerio = $;
@@ -540,6 +549,25 @@ export class CrawlerService {
           allExtractedReviews.push(rev);
         }
       }
+
+      // 5c. NEW: Reverse-Engineered Internal APIs & Integrations & Rich Media
+      const pageApis = ApiHarvesterService.extract($, currentUrl, domain, html, interceptedJson);
+      for (const api of pageApis) {
+        const apiKey = `${api.method}:${api.endpoint}`.toLowerCase();
+        if (!seenApiKeys.has(apiKey)) {
+          seenApiKeys.add(apiKey);
+          allDiscoveredApis.push(api);
+        }
+      }
+
+      const pageIntegrations = IntegrationsDetectorService.detect($, html);
+      for (const integ of pageIntegrations) {
+        if (!allDetectedIntegrations.has(integ.name)) {
+          allDetectedIntegrations.set(integ.name, integ);
+        }
+      }
+
+      const pageRichMedia = RichMediaService.extract($, currentUrl);
 
       // Classify Page Type
       const classification = PageClassifierService.classify(
@@ -613,8 +641,7 @@ export class CrawlerService {
       const isContentDup = deduplicator.isContentDuplicate(contentHash);
 
       if (isCanonicalDup || isContentDup) {
-        // Skip adding as a unique crawled body to prevent bloating
-        continue;
+        return;
       }
 
       // Accumulate tokens & tech
@@ -628,17 +655,15 @@ export class CrawlerService {
         }
       }
 
-      // 6. Deep URL Discovery: Discover and queue new internal links using robust domain matching
+      // 6. Deep URL Discovery
       for (const link of content.links) {
         if (link.internal && !link.nofollow && UrlNormalizerService.isInternalDomain(link.href, domain)) {
-          // Track Link Graph edge
           linkEdges.push({
             source: currentUrl,
             target: link.href,
             anchorText: link.text,
           });
 
-          // Update node degrees
           if (!linkNodesMap.has(currentUrl)) {
             linkNodesMap.set(currentUrl, { inDegree: 0, outDegree: 0, label: pageTitle });
           }
@@ -649,9 +674,8 @@ export class CrawlerService {
           }
           linkNodesMap.get(link.href)!.inDegree++;
 
-          // Enqueue with priority ranking
           const location = (link.location || "body") as any;
-          crawlQueue.enqueue(link.href, domain, location, nextItem.depth + 1, currentUrl);
+          crawlQueue.enqueue(link.href, domain, location, item.depth + 1, currentUrl);
         }
       }
 
@@ -710,6 +734,9 @@ export class CrawlerService {
         services: pageServices.length > 0 ? pageServices : undefined,
         pricingPlans: pagePricing.length > 0 ? pagePricing : undefined,
         reviews: pageReviews.length > 0 ? pageReviews : undefined,
+        discoveredApis: pageApis.length > 0 ? pageApis : undefined,
+        videos: pageRichMedia.videos.length > 0 ? pageRichMedia.videos : undefined,
+        audios: pageRichMedia.audios.length > 0 ? pageRichMedia.audios : undefined,
         provenance: {
           sourceUrl: currentUrl,
           extractedAt: Date.now(),
@@ -728,7 +755,34 @@ export class CrawlerService {
         crawlQueue.totalDiscovered,
         crawlQueue.size
       );
-    }
+    };
+
+    // Parallel Worker Pool Loop
+    const workerLoop = async (): Promise<void> => {
+      while (pages.length < maxPagesToCrawl && !options?.abortSignal?.aborted) {
+        const nextItem = crawlQueue.dequeue();
+        if (!nextItem) {
+          if (activeWorkers > 0) {
+            await new Promise((r) => setTimeout(r, 60));
+            continue;
+          }
+          break;
+        }
+
+        const currentUrl = nextItem.url;
+        if (deduplicator.hasVisitedUrl(currentUrl)) continue;
+        deduplicator.markUrlVisited(currentUrl);
+
+        activeWorkers++;
+        try {
+          await processSinglePage(nextItem);
+        } finally {
+          activeWorkers--;
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: CONCURRENCY_LIMIT }, () => workerLoop()));
 
     await emitProgress(
       "persisting_snapshot",
@@ -863,6 +917,10 @@ export class CrawlerService {
       extractedReviews: allExtractedReviews.length > 0 ? allExtractedReviews : undefined,
       dataConflicts: dataConflicts.length > 0 ? dataConflicts : undefined,
       completenessReport,
+      discoveredApis: allDiscoveredApis.length > 0 ? allDiscoveredApis : undefined,
+      detectedIntegrations: allDetectedIntegrations.size > 0 ? Array.from(allDetectedIntegrations.values()) : undefined,
+      richMediaMatrix: RichMediaService.aggregateMatrix(pages),
+      securityPosture,
       analysisReport: CategoryScorerService.calculateReport(pages, pagesAttempted),
       engineStats: {
         staticPages: staticPageCount,

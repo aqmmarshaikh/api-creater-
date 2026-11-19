@@ -231,6 +231,58 @@ export interface ExtractionCompletenessReport {
   gapsOrMissingInformation: string[];
 }
 
+export interface DiscoveredApiEndpoint {
+  id: string;
+  endpoint: string;          // e.g. "/api/v1/products"
+  fullUrl: string;           // "https://example.com/api/v1/products"
+  method: "GET" | "POST" | "PUT" | "DELETE" | "GRAPHQL" | "UNKNOWN";
+  category: "rest" | "graphql" | "json_feed" | "auth" | "internal";
+  parameters?: string[];
+  sampleResponseSnippet?: string;
+  sourcePageUrl: string;
+  discoveryMethod: "network_interception" | "script_analysis" | "form_action";
+}
+
+export interface DetectedIntegration {
+  name: string;
+  category: "analytics" | "payment" | "chat_support" | "marketing" | "infrastructure";
+  detectedVia: string;
+  confidence: "high" | "medium";
+}
+
+export interface RichMediaVideo {
+  provider: "youtube" | "vimeo" | "wistia" | "loom" | "html5" | "other";
+  url: string;
+  embedUrl?: string;
+  videoId?: string;
+  title?: string;
+  sourcePageUrl: string;
+}
+
+export interface RichMediaAudio {
+  url: string;
+  type?: string;
+  title?: string;
+  sourcePageUrl: string;
+}
+
+export interface RichMediaAssetMatrix {
+  videos: RichMediaVideo[];
+  audios: RichMediaAudio[];
+  totalImagesCount: number;
+  totalSvgsCount: number;
+}
+
+export interface SecurityPostureAudit {
+  isHttps: boolean;
+  hstsHeaderPresent: boolean;
+  contentSecurityPolicyPresent: boolean;
+  antiClickjackingPresent: boolean;
+  nosniffPresent: boolean;
+  securityScore: number; // 0-100
+  recommendations: string[];
+}
+
 export interface DataProvenance {
   sourceUrl: string;
   extractedAt: number;
@@ -297,6 +349,12 @@ export interface WebsiteSnapshotRecord {
   extractedReviews?: ExtractedReview[];
   dataConflicts?: DataConflictRecord[];
   completenessReport?: ExtractionCompletenessReport;
+
+  // Ultra-Deep Reverse-Engineering & Profiling Fields
+  discoveredApis?: DiscoveredApiEndpoint[];
+  detectedIntegrations?: DetectedIntegration[];
+  richMediaMatrix?: RichMediaAssetMatrix;
+  securityPosture?: SecurityPostureAudit;
 }
 
 // Alias for backward compatibility
@@ -411,6 +469,9 @@ export interface PageSnapshotRecord {
   services?: ExtractedService[];
   pricingPlans?: ExtractedPricingPlan[];
   reviews?: ExtractedReview[];
+  discoveredApis?: DiscoveredApiEndpoint[];
+  videos?: RichMediaVideo[];
+  audios?: RichMediaAudio[];
 
   createdAt: number | string | Date;
 }

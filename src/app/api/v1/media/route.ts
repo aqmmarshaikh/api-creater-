@@ -33,9 +33,19 @@ export async function GET(request: NextRequest) {
       pageUrl: p.url,
     }))
   );
-  const videos = pages.flatMap((p) =>
-    (p.media?.videos || []).map((vid: { url: string; type?: string }) => ({
-      ...vid,
+  const videos = pages.flatMap((p) => {
+    const list: any[] = [];
+    if (p.videos && p.videos.length > 0) {
+      list.push(...p.videos.map((v) => ({ ...v, pageId: p.pageId, pageUrl: p.url })));
+    } else if (p.media?.videos && p.media.videos.length > 0) {
+      list.push(...p.media.videos.map((vid: { url: string; type?: string }) => ({ ...vid, pageId: p.pageId, pageUrl: p.url })));
+    }
+    return list;
+  });
+
+  const audios = pages.flatMap((p) =>
+    (p.audios || []).map((aud) => ({
+      ...aud,
       pageId: p.pageId,
       pageUrl: p.url,
     }))
@@ -45,8 +55,9 @@ export async function GET(request: NextRequest) {
     {
       images: images.slice(0, 50),
       svgs: svgs.slice(0, 30),
-      videos: videos.slice(0, 20),
-      totalAssets: images.length + svgs.length + videos.length,
+      videos: videos.slice(0, 30),
+      audios: audios.slice(0, 20),
+      totalAssets: images.length + svgs.length + videos.length + audios.length,
     },
     auth
   );
