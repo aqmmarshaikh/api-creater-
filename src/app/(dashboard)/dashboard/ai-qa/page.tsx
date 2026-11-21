@@ -473,6 +473,7 @@ export default function AiQaPage() {
                   : "Select a website to ask questions..."
               }
               disabled={loading || !selectedSnapshotId}
+              maxLength={1000}
               className="text-xs h-9 bg-background/80"
             />
             <Button

@@ -234,6 +234,7 @@ export function WebhookConfigModal({
                   placeholder="e.g., Discord Price Alert Channel"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  maxLength={100}
                   className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-xs focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>
@@ -259,6 +260,7 @@ export function WebhookConfigModal({
                 placeholder="https://discord.com/api/webhooks/... or https://your-domain.com/webhook"
                 value={url}
                 onChange={(e) => handleUrlChange(e.target.value)}
+                maxLength={2048}
                 className="w-full px-3 py-1.5 rounded-lg border border-border bg-background font-mono text-xs focus:outline-none focus:ring-1 focus:ring-primary"
               />
             </div>

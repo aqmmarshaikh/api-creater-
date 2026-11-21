@@ -131,6 +131,7 @@ export function SemanticSearchModal({
               placeholder="Ask anything (e.g. return policy, pricing plans, team background, API keys)..."
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
+              maxLength={500}
               className="w-full pl-9 pr-4 py-2 rounded-lg border border-border bg-background text-xs focus:outline-none focus:ring-1 focus:ring-primary"
             />
           </div>

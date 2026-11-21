@@ -100,6 +100,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (url.length > 2048) {
+      return NextResponse.json(
+        { success: false, error: "Website URL exceeds maximum safety limit of 2,048 characters." },
+        { status: 400 }
+      );
+    }
+
+    if (apiName && typeof apiName === "string" && apiName.length > 100) {
+      return NextResponse.json(
+        { success: false, error: "API Name exceeds maximum safety limit of 100 characters." },
+        { status: 400 }
+      );
+    }
+
+    if (userId && typeof userId === "string" && userId.length > 128) {
+      return NextResponse.json(
+        { success: false, error: "User ID exceeds maximum safety limit of 128 characters." },
+        { status: 400 }
+      );
+    }
+
     const effectiveUserId = userId || "dev_user_local";
 
     // 0.1 Check User Governance

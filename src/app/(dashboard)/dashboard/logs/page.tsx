@@ -200,6 +200,7 @@ export default function LogsPage() {
             placeholder="Search endpoint, request ID..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            maxLength={150}
             className="pl-9 h-9 text-xs"
           />
         </div>

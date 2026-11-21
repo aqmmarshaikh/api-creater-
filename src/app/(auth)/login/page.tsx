@@ -95,6 +95,7 @@ function LoginForm() {
             className="pl-9"
             disabled={loading}
             autoComplete="email"
+            maxLength={100}
             required
           />
         </div>
@@ -117,6 +118,7 @@ function LoginForm() {
             className="pl-9 pr-9"
             disabled={loading}
             autoComplete="current-password"
+            maxLength={128}
             required
           />
           <button

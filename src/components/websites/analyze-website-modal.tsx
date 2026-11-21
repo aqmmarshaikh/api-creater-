@@ -218,6 +218,7 @@ export function AnalyzeWebsiteModal({ open, onClose, onSuccess }: AnalyzeWebsite
                   placeholder="e.g. https://stripe.com, https://tailwindcss.com, or example.com"
                   disabled={loading}
                   autoFocus
+                  maxLength={2048}
                 />
               </div>
 

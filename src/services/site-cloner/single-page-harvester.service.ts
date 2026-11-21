@@ -41,37 +41,99 @@ export class SinglePageHarvesterService {
     const domain = parsedUrl.hostname;
     const origin = parsedUrl.origin;
 
-    // 1. Fetch raw HTML
+    // 1. High-Fidelity Headless Chromium Engine (Primary Pipeline for Exact Visual Re-creation)
     let html = "";
+    let initialRawHtml = "";
     let statusCode = 200;
+    let browserHydrated = false;
 
+    // Quick parallel fetch to capture the original raw HTML structure (used for dynamic engine detection)
     try {
-      const response = await fetch(cleanUrl, {
+      const rawRes = await fetch(cleanUrl, {
         headers: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         },
         redirect: "follow",
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (rawRes.ok) {
+        initialRawHtml = await rawRes.text();
+      }
+    } catch {}
+
+    let browserStylesheets: string[] = [];
+    try {
+      const browserRes = await BrowserRendererService.renderPage(cleanUrl, {
+        timeoutMs: 25000,
+        autoScroll: true,
+        scrollDepthPx: 7500,
+        deepImageHydration: true,
       });
 
-      statusCode = response.status;
-      html = await response.text();
-    } catch (err: any) {
-      console.warn(`[SinglePageHarvester] Direct fetch failed, trying browser renderer: ${err.message}`);
+      // Strict Anti-Bot / WAF Shield Check
+      if (browserRes && browserRes.isSecurityBlocked) {
+        const secError: any = new Error(
+          `Target website is protected by active anti-bot security (${browserRes.securityReason || "WAF Policy"}). To ensure code integrity and prevent incomplete output, automated code extraction was safely halted.`
+        );
+        secError.isSecurityBlocked = true;
+        secError.securityReason = browserRes.securityReason;
+        throw secError;
+      }
+
+      if (browserRes && browserRes.html && browserRes.html.trim().length > 200) {
+        html = browserRes.html;
+        statusCode = browserRes.statusCode;
+        browserHydrated = true;
+        if (browserRes.extractedStylesheets && browserRes.extractedStylesheets.length > 0) {
+          browserStylesheets = browserRes.extractedStylesheets;
+        }
+      }
+    } catch (browserErr: any) {
+      if (browserErr?.isSecurityBlocked) {
+        throw browserErr;
+      }
+      console.warn(`[SinglePageHarvester] Headless browser execution note: ${browserErr.message}. Falling back to deep HTTP fetch.`);
     }
 
-    // 2. Headless Chromium Render for complete JS hydration & dynamic DOM
-    if (!html || BrowserRendererService.shouldUseBrowser(html, statusCode)) {
+    // 2. Fallback to resilient HTTP Fetch if headless browser was unavailable
+    if (!html || html.trim().length === 0) {
       try {
-        const browserRes = await BrowserRendererService.renderPage(cleanUrl, { timeoutMs: 25000 });
-        if (browserRes && browserRes.html && browserRes.html.length > html.length) {
-          html = browserRes.html;
+        const response = await fetch(cleanUrl, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(15000),
+        });
+
+        statusCode = response.status;
+        html = await response.text();
+
+        // Check fallback response for anti-bot blocking
+        const lowerHtml = (html || "").toLowerCase().slice(0, 15000);
+        if (
+          statusCode === 403 ||
+          statusCode === 401 ||
+          statusCode === 429 ||
+          lowerHtml.includes("cf-browser-verification") ||
+          lowerHtml.includes("challenge-running") ||
+          lowerHtml.includes("access denied") ||
+          lowerHtml.includes("pardon our interruption")
+        ) {
+          const secError: any = new Error(
+            "Target website is protected by active anti-bot security (WAF / Access Denied). Automated code extraction was safely halted to ensure code integrity."
+          );
+          secError.isSecurityBlocked = true;
+          throw secError;
         }
-      } catch (browserErr: any) {
-        console.warn(`[SinglePageHarvester] Browser render fallback warning: ${browserErr.message}`);
+      } catch (fetchErr: any) {
+        if (fetchErr?.isSecurityBlocked) throw fetchErr;
+        console.warn(`[SinglePageHarvester] Direct fetch failed: ${fetchErr.message}`);
       }
     }
 
@@ -92,16 +154,86 @@ export class SinglePageHarvesterService {
       }
     };
 
+    // Deep Image Normalization: Resolve lazy attributes, high-res candidates & inline sources
     $("img").each((_, el) => {
-      const src = $(el).attr("src");
-      if (src && !src.startsWith("data:") && !src.startsWith("http")) {
+      let src = $(el).attr("src")?.trim() || "";
+      const dataSrc =
+        $(el).attr("data-src") ||
+        $(el).attr("data-original") ||
+        $(el).attr("data-lazy-src") ||
+        $(el).attr("data-hi-res-src") ||
+        $(el).attr("data-fallback-src");
+      const srcset = $(el).attr("srcset") || $(el).attr("data-srcset");
+
+      // If src is a placeholder (1x1 blank gif or empty) and dataSrc/srcset exists, promote it
+      if (!src || src.startsWith("data:")) {
+        if (dataSrc) {
+          src = dataSrc.trim();
+        } else if (srcset) {
+          const candidates = srcset.split(",").map((s) => s.trim().split(" ")[0]).filter(Boolean);
+          if (candidates.length > 0) {
+            src = candidates[candidates.length - 1] || candidates[0];
+          }
+        }
+      }
+
+      if (src && !src.startsWith("data:")) {
         $(el).attr("src", toAbsolute(src));
       }
-      const dataSrc = $(el).attr("data-src") || $(el).attr("data-lazy-src");
-      if (dataSrc && !dataSrc.startsWith("data:") && !dataSrc.startsWith("http")) {
-        $(el).attr("src", toAbsolute(dataSrc));
+
+      if (srcset) {
+        const absSrcset = srcset
+          .split(",")
+          .map((part) => {
+            const trimmed = part.trim();
+            const [url, size] = trimmed.split(/\s+/);
+            return url ? `${toAbsolute(url)} ${size || ""}`.trim() : part;
+          })
+          .join(", ");
+        $(el).attr("srcset", absSrcset);
       }
-      const srcset = $(el).attr("srcset");
+
+      // Eager rendering for immediate preview display
+      $(el).removeAttr("loading");
+    });
+
+    // Normalize Videos & Audio
+    const extractedVideos: Array<{ src: string; poster?: string; type?: string }> = [];
+    $("video").each((_, el) => {
+      const src = $(el).attr("src");
+      if (src && !src.startsWith("data:") && !src.startsWith("blob:")) {
+        $(el).attr("src", toAbsolute(src));
+      }
+      const poster = $(el).attr("poster");
+      if (poster && !poster.startsWith("data:")) {
+        $(el).attr("poster", toAbsolute(poster));
+      }
+      $(el).attr("playsinline", "");
+
+      const sourceEl = $(el).find("source").first();
+      const finalSrc = src ? toAbsolute(src) : sourceEl.attr("src") ? toAbsolute(sourceEl.attr("src")!) : "";
+      if (finalSrc) {
+        extractedVideos.push({
+          src: finalSrc,
+          poster: poster ? toAbsolute(poster) : undefined,
+          type: sourceEl.attr("type") || "video/mp4",
+        });
+      }
+    });
+
+    $("audio").each((_, el) => {
+      const src = $(el).attr("src");
+      if (src && !src.startsWith("data:") && !src.startsWith("blob:")) {
+        $(el).attr("src", toAbsolute(src));
+      }
+    });
+
+    $("source, track").each((_, el) => {
+      const src = $(el).attr("src");
+      if (src && !src.startsWith("data:") && !src.startsWith("blob:")) {
+        $(el).attr("src", toAbsolute(src));
+      }
+      const srcset = $(el).attr("srcset") || $(el).attr("data-srcset");
       if (srcset) {
         const absSrcset = srcset
           .split(",")
@@ -115,18 +247,24 @@ export class SinglePageHarvesterService {
       }
     });
 
-    $("source").each((_, el) => {
-      const srcset = $(el).attr("srcset");
-      if (srcset) {
-        const absSrcset = srcset
-          .split(",")
-          .map((part) => {
-            const trimmed = part.trim();
-            const [url, size] = trimmed.split(/\s+/);
-            return url ? `${toAbsolute(url)} ${size || ""}`.trim() : part;
-          })
-          .join(", ");
-        $(el).attr("srcset", absSrcset);
+    // Normalize SVG use tags
+    $("svg use").each((_, el) => {
+      const href = $(el).attr("href") || $(el).attr("xlink:href");
+      if (href && !href.startsWith("#") && !href.startsWith("data:")) {
+        const abs = toAbsolute(href);
+        if ($(el).attr("href")) $(el).attr("href", abs);
+        if ($(el).attr("xlink:href")) $(el).attr("xlink:href", abs);
+      }
+    });
+
+    // Normalize inline CSS background images & media urls
+    $("[style]").each((_, el) => {
+      let style = $(el).attr("style") || "";
+      if (style.includes("url(")) {
+        style = style.replace(/url\((['"]?)(?!data:|blob:|http|\/\/)(.*?)\1\)/gi, (_, quote, path) => {
+          return `url(${quote}${toAbsolute(path)}${quote})`;
+        });
+        $(el).attr("style", style);
       }
     });
 
@@ -151,7 +289,7 @@ export class SinglePageHarvesterService {
       }
     });
 
-    const customStyles: string[] = [];
+    const customStyles: string[] = [...browserStylesheets];
     $("style").each((_, el) => {
       let css = $(el).text();
       // Replace relative url(/...) with absolute in CSS
@@ -164,18 +302,34 @@ export class SinglePageHarvesterService {
     });
 
     // CRITICAL: Fetch external linked stylesheets (like style.css) so 100% of the CSS rules are inlined!
-    for (const cssUrl of externalCssUrls.slice(0, 6)) {
+    for (let i = 0; i < Math.min(externalCssUrls.length, 20); i++) {
+      const cssUrl = externalCssUrls[i];
       try {
         const cssRes = await fetch(cssUrl, {
           headers: {
             "User-Agent":
               "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
           },
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.timeout(8000),
         });
         if (cssRes.ok) {
           let extCss = await cssRes.text();
-          if (extCss && extCss.length < 500000) {
+          if (extCss && extCss.length < 800000) {
+            // Check for nested @import statements and queue them
+            const importRegex = /@import\s+(?:url\(['"]?([^'"\)]+)['"]?\)|['"]([^'"]+)['"])\s*;?/gi;
+            let match;
+            while ((match = importRegex.exec(extCss)) !== null) {
+              const importPath = match[1] || match[2];
+              if (importPath && !importPath.startsWith("data:")) {
+                try {
+                  const nestedUrl = new URL(importPath, cssUrl).href;
+                  if (!externalCssUrls.includes(nestedUrl) && externalCssUrls.length < 25) {
+                    externalCssUrls.push(nestedUrl);
+                  }
+                } catch {}
+              }
+            }
+
             // Resolve relative url(...) inside external CSS to absolute
             extCss = extCss.replace(/url\((['"]?)(?!data:|http|\/\/)(.*?)\1\)/gi, (_, quote, path) => {
               try {
@@ -225,8 +379,112 @@ export class SinglePageHarvesterService {
       }
     });
 
-    // 5. Extract Semantic Layout Segments (Header, Main, Footer)
-    // Remove script tags and telemetry from DOM before extracting JSX
+    // 5. Extract Client Scripts (categorized into Head and Body for 100% preservation of execution timing)
+    const clientScripts: string[] = [];
+    const inlineScripts: string[] = [];
+    const headScripts: string[] = [];
+    const bodyScripts: string[] = [];
+    const inlineHeadScripts: string[] = [];
+    const inlineBodyScripts: string[] = [];
+    const trackerPattern =
+      /google-analytics|googletagmanager|googlesyndication|adsense|pagead|doubleclick|connect\.facebook\.net|clarity\.ms|hotjar|segment\.io|heapanalytics|datadoghq|sentry\.io|gtag|dataLayer|beacon|cdn-cgi|zaraz|challenge-platform|__CF\$cv\$params|_cf_chl_opt|llvpn|popads|propellerads|adsterra|monetag|adnxs|adservice|adserver|adroll|outbrain|taboola|criteo|yandex|metrika|histats/i;
+    const spaFrameworkChunkPattern =
+      /_next\/static\/chunks\/(webpack|main-app|framework|app|react)|_nuxt\/(entry|app)|runtime\.[a-z0-9]+\.js|polyfills\.[a-z0-9]+\.js/i;
+
+    // Detect domain-lock, anti-mirror, or framebusting scripts that attempt to blank out or navigate away
+    const isDomainLockOrFramebuster = (code: string) => {
+      // 1. Bot detection / Cloudflare challenge / Turnstile
+      if (
+        code.includes("__CF$cv$params") ||
+        code.includes("_cf_chl_opt") ||
+        code.includes("challenge-platform") ||
+        code.includes("zarazData")
+      ) {
+        return true;
+      }
+      // 2. Domain-lock / anti-mirror checks (e.g. atob domain + location.replace / location.hostname + style.display = 'none')
+      if (
+        /location\.(hostname|host)\b/i.test(code) &&
+        /location\.(replace|assign|href)\b/i.test(code) &&
+        (code.includes("allowed") || code.includes("atob(") || code.includes("display = 'none'") || code.includes("style.display"))
+      ) {
+        return true;
+      }
+      // 3. Obvious ad network injector
+      if (code.includes("dataset.zone") || code.includes("dataset.dld")) {
+        return true;
+      }
+      // 4. Framebusters that break sandboxing or wipe frames
+      if (
+        /\b(top|parent)\.location\b/i.test(code) ||
+        /\b(top\s*!==\s*self|self\s*!==\s*top|window\.top\s*!==\s*window\.self)\b/i.test(code)
+      ) {
+        return true;
+      }
+      return false;
+    };
+
+    $("script").each((_, el) => {
+      const type = ($(el).attr("type") || "").toLowerCase().trim();
+      // Skip JSON-LD, structured schema data, and templates from being executed as scripts
+      if (type && type !== "text/javascript" && type !== "application/javascript" && type !== "module") {
+        return;
+      }
+
+      const isInsideHead = $(el).parents("head").length > 0;
+      const src = $(el).attr("src")?.trim();
+      if (src) {
+        const absSrc = toAbsolute(src);
+        if (
+          absSrc.startsWith("http") &&
+          !trackerPattern.test(absSrc) &&
+          !spaFrameworkChunkPattern.test(absSrc)
+        ) {
+          if (!clientScripts.includes(absSrc)) {
+            clientScripts.push(absSrc);
+            if (isInsideHead) {
+              headScripts.push(absSrc);
+            } else {
+              bodyScripts.push(absSrc);
+            }
+          }
+        }
+      } else {
+        const code = $(el).html()?.trim() || "";
+        const isHydrationPayload =
+          code.startsWith("self.__next_f") || code.startsWith("window.__NEXT_DATA__");
+        if (
+          code &&
+          !trackerPattern.test(code) &&
+          !isDomainLockOrFramebuster(code) &&
+          !isHydrationPayload &&
+          !code.startsWith("{") &&
+          code.length < 50000
+        ) {
+          inlineScripts.push(code);
+          if (isInsideHead) {
+            inlineHeadScripts.push(code);
+          } else {
+            inlineBodyScripts.push(code);
+          }
+        }
+      }
+    });
+
+    // Detect if page is a client-side Canvas Engine / Dynamic FlipBook / Game engine
+    const $raw = initialRawHtml ? cheerio.load(initialRawHtml) : null;
+    const rawBodyText = $raw ? $raw("body").text().trim() : "";
+    const isCanvasEngine = !!(
+      initialRawHtml &&
+      rawBodyText.length < 150 &&
+      (initialRawHtml.includes("tmpContainer") ||
+        initialRawHtml.includes("LoadingJS") ||
+        initialRawHtml.includes("flipbook") ||
+        initialRawHtml.includes("turn.js") ||
+        initialRawHtml.includes("magazine"))
+    );
+
+    // Remove script tags, telemetry & dev overlays from DOM before extracting JSX
     $("script, noscript, iframe, #webpack-dev-server-client-overlay").remove();
 
     const $header = $("header, nav, [role='banner'], [class*='header'], [class*='nav']").first();
@@ -248,13 +506,21 @@ export class SinglePageHarvesterService {
     if ($main.length > 0) {
       mainHtml = $.html($main) || "";
     } else {
-      // Clone body and remove header & footer to get main
       const $bodyClone = $("body").clone();
       $bodyClone.find("header, nav, footer, script").remove();
       mainHtml = $bodyClone.html() || "";
     }
 
-    const bodyHtml = $("body").html() || "";
+    // For dynamic canvas engines (FlipBuilder, WebGL, etc.), retain clean body container so scripts initialize natively to the window
+    let cleanRawBody = "";
+    if ($raw) {
+      const $rawBodyClone = $raw("body").clone();
+      $rawBodyClone.find("script, noscript, iframe").remove();
+      cleanRawBody = $rawBodyClone.html() || "";
+    }
+    const bodyHtml = isCanvasEngine
+      ? (cleanRawBody.trim() ? cleanRawBody : '<div id="tmpContainer"></div>')
+      : $("body").html() || "";
     const rawHtml = $.html();
 
     // Tech Stack & APIs
@@ -342,6 +608,14 @@ export class SinglePageHarvesterService {
       headerHtml,
       mainHtml,
       footerHtml,
+      clientScripts,
+      inlineScripts,
+      headScripts,
+      bodyScripts,
+      inlineHeadScripts,
+      inlineBodyScripts,
+      isCanvasEngine,
+      extractedVideos,
     };
   }
 }

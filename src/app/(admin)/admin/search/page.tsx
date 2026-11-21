@@ -84,6 +84,7 @@ export default function AdminGlobalSearchPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by user email, API ID, last 4 digits, request ID, or website URL..."
+                maxLength={200}
                 className="pl-9 text-xs"
               />
             </div>

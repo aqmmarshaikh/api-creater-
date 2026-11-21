@@ -426,6 +426,7 @@ export default function ApiDetailPage() {
                 value={userApiKey}
                 onChange={(e) => setUserApiKey(e.target.value)}
                 placeholder="Paste your TB_live_... key here"
+                maxLength={128}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono"
               />
               <p className="text-[11px] text-muted-foreground mt-1">
@@ -473,6 +474,7 @@ export default function ApiDetailPage() {
                 value={questionInput}
                 onChange={(e) => setQuestionInput(e.target.value)}
                 placeholder="Ask anything about the website..."
+                maxLength={500}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs"
               />
             </div>

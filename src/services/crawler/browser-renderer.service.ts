@@ -8,12 +8,17 @@ export interface BrowserRenderResult {
   title: string;
   statusCode: number;
   renderedWithBrowser: boolean;
+  isSecurityBlocked?: boolean;
+  securityReason?: string;
+  extractedStylesheets?: string[];
 }
 
 export interface BrowserRenderOptions {
   timeoutMs?: number;
   abortSignal?: AbortSignal;
   autoScroll?: boolean;
+  scrollDepthPx?: number;
+  deepImageHydration?: boolean;
 }
 
 export class BrowserRendererService {
@@ -258,13 +263,14 @@ export class BrowserRendererService {
 
       // 5. Human Emulation: Auto-scroll to trigger lazy loading and infinite scroll
       if (options?.autoScroll !== false) {
+        const depthLimit = options?.scrollDepthPx || 7000;
         await page
-          .evaluate(async () => {
+          .evaluate(async (maxDepth) => {
             await new Promise<void>((resolve) => {
               let totalDistance = 0;
               let lastScrollHeight = document.body.scrollHeight;
               let stagnantCount = 0;
-              const distance = 400;
+              const distance = 450;
 
               const timer = setInterval(() => {
                 const currentHeight = document.body.scrollHeight;
@@ -278,22 +284,22 @@ export class BrowserRendererService {
                   lastScrollHeight = currentHeight;
                 }
 
-                // Stop if no new content loaded after 3 iterations or reached max depth (4000px)
-                if (stagnantCount >= 3 || totalDistance >= Math.min(currentHeight, 4000)) {
+                // Stop if no new content loaded after 3 stagnant intervals or reached max depth
+                if (stagnantCount >= 3 || totalDistance >= Math.min(currentHeight, maxDepth)) {
                   clearInterval(timer);
                   window.scrollTo(0, 0);
                   resolve();
                 }
-              }, 80);
+              }, 70);
 
-              // Hard safety cutoff
+              // Hard safety cutoff (up to 5.5s of smooth scrolling)
               setTimeout(() => {
                 clearInterval(timer);
                 window.scrollTo(0, 0);
                 resolve();
-              }, 2500);
+              }, 5500);
             });
-          })
+          }, depthLimit)
           .catch(() => {});
       }
 
@@ -308,42 +314,128 @@ export class BrowserRendererService {
         })
         .catch(() => {});
 
-      // 7. Normalize lazy-loaded image attributes in DOM
+      // 7. Deep In-Browser Image Hydration: swap lazy attributes, resolve currentSrc & srcset
       await page
         .evaluate(() => {
           const images = document.querySelectorAll("img");
           images.forEach((img) => {
+            // Check for actual rendered image source in Chromium
+            const currentSrc = (img as HTMLImageElement).currentSrc;
             const lazySrc =
               img.getAttribute("data-src") ||
               img.getAttribute("data-original") ||
               img.getAttribute("data-lazy-src") ||
-              img.getAttribute("data-srcset");
-            if (lazySrc && (!img.getAttribute("src") || img.getAttribute("src")?.startsWith("data:"))) {
-              img.setAttribute("src", lazySrc.split(" ")[0]);
+              img.getAttribute("data-hi-res-src") ||
+              img.getAttribute("data-srcset") ||
+              img.getAttribute("srcset");
+
+            let bestCandidate = currentSrc;
+            if (!bestCandidate || bestCandidate.startsWith("data:")) {
+              if (lazySrc) {
+                // If srcset-style format (url 800w, url 1200w), grab first or highest candidate
+                const parts = lazySrc.split(",").map((s) => s.trim().split(" ")[0]).filter(Boolean);
+                bestCandidate = parts[parts.length - 1] || parts[0];
+              }
+            }
+
+            if (bestCandidate && (!img.getAttribute("src") || img.getAttribute("src")?.startsWith("data:"))) {
+              img.setAttribute("src", bestCandidate);
+            }
+
+            // Remove lazy loading delay attribute
+            img.removeAttribute("loading");
+          });
+
+          // Ensure picture > source tags have resolved attributes
+          document.querySelectorAll("picture source").forEach((source) => {
+            const dataSrcset = source.getAttribute("data-srcset");
+            if (dataSrcset && !source.getAttribute("srcset")) {
+              source.setAttribute("srcset", dataSrcset);
             }
           });
         })
         .catch(() => {});
+
+      // 7.5. Deep Stylesheet Inlining: Fetch linked CSS via active browser session to bypass CORS & Cloudflare
+      const extractedStylesheets: string[] = [];
+      try {
+        const cssUrls = await page.evaluate(() => {
+          return Array.from(document.querySelectorAll('link[rel*="stylesheet"]'))
+            .map((el) => (el as HTMLLinkElement).href)
+            .filter((href) => href && href.startsWith("http"));
+        });
+
+        for (const cssUrl of cssUrls.slice(0, 20)) {
+          try {
+            const cssResp = await page.request.get(cssUrl, { timeout: 6000 });
+            if (cssResp.ok()) {
+              const text = await cssResp.text();
+              if (text && text.length < 800000) {
+                // Resolve relative url(...) inside external CSS to absolute URL
+                const resolvedCss = text.replace(/url\((['"]?)(?!data:|http|\/\/)(.*?)\1\)/gi, (_, quote, path) => {
+                  try {
+                    const absUrl = new URL(path, cssUrl).href;
+                    return `url(${quote}${absUrl}${quote})`;
+                  } catch {
+                    return `url(${quote}${path}${quote})`;
+                  }
+                });
+                extractedStylesheets.push(resolvedCss);
+              }
+            }
+          } catch {}
+        }
+      } catch {}
 
       // 8. Extract hydrated DOM content & detect access restrictions
       const html = await page.content();
       const finalUrl = page.url();
       const title = await page.title();
       const lowerTitle = (title || "").toLowerCase();
-      const isAccessRestricted =
+      const lowerHtml = (html || "").toLowerCase().slice(0, 20000);
+
+      // Enterprise Anti-Bot / WAF / Cloudflare Turnstile / Akamai shield detection
+      const isSecurityBlocked =
         statusCode === 403 ||
+        statusCode === 401 ||
+        statusCode === 429 ||
         lowerTitle.includes("just a moment...") ||
         lowerTitle.includes("attention required") ||
         lowerTitle.includes("access denied") ||
-        lowerTitle.includes("cloudflare") && lowerTitle.includes("challenge");
+        lowerTitle.includes("security check") ||
+        lowerTitle.includes("robot or human") ||
+        lowerTitle.includes("pardon our interruption") ||
+        lowerTitle.includes("blocked") ||
+        lowerHtml.includes("cf-browser-verification") ||
+        lowerHtml.includes("challenge-running") ||
+        lowerHtml.includes("cloudflare ray id") ||
+        lowerHtml.includes("turnstile") ||
+        lowerHtml.includes("ak-bm-") ||
+        lowerHtml.includes("datadome");
+
+      let securityReason: string | undefined;
+      if (isSecurityBlocked) {
+        if (lowerTitle.includes("cloudflare") || lowerHtml.includes("cloudflare")) {
+          securityReason = "Cloudflare Anti-Bot / Turnstile challenge barrier";
+        } else if (lowerHtml.includes("datadome") || lowerTitle.includes("datadome")) {
+          securityReason = "DataDome automated traffic barrier";
+        } else if (lowerHtml.includes("ak-bm-") || lowerTitle.includes("access denied")) {
+          securityReason = "Akamai Bot Manager WAF protection barrier";
+        } else {
+          securityReason = `HTTP ${statusCode} Access Forbidden / Anti-Bot protection`;
+        }
+      }
 
       return {
         html,
         interceptedJson,
         finalUrl,
         title,
-        statusCode: isAccessRestricted ? 403 : statusCode,
+        statusCode: isSecurityBlocked ? 403 : statusCode,
         renderedWithBrowser: true,
+        isSecurityBlocked,
+        securityReason,
+        extractedStylesheets,
       };
     } finally {
       await context.close().catch(() => {});

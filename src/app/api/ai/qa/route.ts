@@ -46,6 +46,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (question.length > 1000) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            stage: "PAYLOAD_VALIDATION",
+            statusCode: 400,
+            type: "QuestionTooLong",
+            message: "Question exceeds maximum safety limit of 1,000 characters.",
+            action: "Shorten your question.",
+          },
+        },
+        { status: 400 }
+      );
+    }
+
     const apiKey = process.env.APINEX_API_KEY?.trim();
     if (!apiKey) {
       return NextResponse.json(

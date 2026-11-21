@@ -308,8 +308,10 @@ export default function UserDetailPage() {
                 </label>
                 <input
                   type="number"
+                  min={-1}
+                  max={1000}
                   value={governance.dailyCloneLimit}
-                  onChange={(e) => setGovernance({ ...governance, dailyCloneLimit: parseInt(e.target.value) || 0 })}
+                  onChange={(e) => setGovernance({ ...governance, dailyCloneLimit: Math.min(1000, Math.max(-1, parseInt(e.target.value) || 0)) })}
                   className="w-full px-3 py-1.5 text-xs bg-background border border-border rounded-md font-mono focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>
@@ -321,8 +323,10 @@ export default function UserDetailPage() {
                 </label>
                 <input
                   type="number"
+                  min={1}
+                  max={100}
                   value={governance.maxApiKeySlots}
-                  onChange={(e) => setGovernance({ ...governance, maxApiKeySlots: parseInt(e.target.value) || 5 })}
+                  onChange={(e) => setGovernance({ ...governance, maxApiKeySlots: Math.min(100, Math.max(1, parseInt(e.target.value) || 5)) })}
                   className="w-full px-3 py-1.5 text-xs bg-background border border-border rounded-md font-mono focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>

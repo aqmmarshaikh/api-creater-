@@ -66,10 +66,17 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { url } = body;
+    const { url, refresh } = body;
 
     if (!url || typeof url !== "string") {
       return NextResponse.json({ success: false, error: "Website URL is required." }, { status: 400 });
+    }
+
+    if (url.length > 2048) {
+      return NextResponse.json(
+        { success: false, error: "Website URL exceeds maximum safety limit of 2,048 characters." },
+        { status: 400 }
+      );
     }
 
     // 1. Single Page Deep Reverse-Engineering Harvester
@@ -83,19 +90,23 @@ export async function POST(req: NextRequest) {
       codebase,
       expiresAt: Date.now() + 24 * 60 * 60 * 1000,
     });
+    (globalThis as any).__lastCodebase = codebase;
 
     return NextResponse.json({
       success: true,
       codebase,
+      refreshed: !!refresh,
     });
   } catch (error: any) {
     console.error("[CloneForge API] Generation failed:", error);
+    const isSecurityBlocked = !!error?.isSecurityBlocked;
     return NextResponse.json(
       {
         success: false,
+        isSecurityBlocked,
         error: error.message || "Failed to recreate single page codebase.",
       },
-      { status: 500 }
+      { status: isSecurityBlocked ? 422 : 500 }
     );
   }
 }
@@ -111,7 +122,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Project ID is required." }, { status: 400 });
     }
 
-    const cached = codebaseCache.get(id);
+    let cached = codebaseCache.get(id);
+    if (!cached && (globalThis as any).__lastCodebase) {
+      cached = { codebase: (globalThis as any).__lastCodebase, expiresAt: Date.now() + 86400000 };
+    }
+
     if (!cached) {
       return NextResponse.json(
         { success: false, error: "Project not found or session expired. Please regenerate." },

@@ -89,11 +89,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!body.url) {
+    if (!body.url || typeof body.url !== "string") {
       return NextResponse.json(
         {
           success: false,
           error: { code: "VALIDATION_ERROR", message: "Webhook destination URL is required." },
+          meta: { requestId },
+        },
+        { status: 400 }
+      );
+    }
+
+    if (body.url.length > 2048) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "VALIDATION_ERROR", message: "Webhook URL exceeds maximum safety limit of 2,048 characters." },
+          meta: { requestId },
+        },
+        { status: 400 }
+      );
+    }
+
+    if (body.name && typeof body.name === "string" && body.name.length > 100) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "VALIDATION_ERROR", message: "Webhook Name exceeds maximum safety limit of 100 characters." },
           meta: { requestId },
         },
         { status: 400 }

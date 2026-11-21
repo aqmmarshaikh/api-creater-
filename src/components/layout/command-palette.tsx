@@ -166,6 +166,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             onKeyDown={handleKeyDown}
             placeholder="Type a command or search dashboard pages..."
             autoFocus
+            maxLength={150}
             className="w-full bg-transparent pl-9 pr-8 text-sm placeholder:text-muted-foreground/70 focus:outline-none text-foreground font-mono"
           />
           {query && (

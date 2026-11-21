@@ -78,6 +78,7 @@ export default function ForgotPasswordPage() {
                 placeholder="developer@example.com"
                 className="pl-9"
                 disabled={loading}
+                maxLength={100}
                 required
               />
             </div>

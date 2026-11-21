@@ -167,6 +167,7 @@ export default function UserManagementPage() {
               placeholder="Search users by email, display name, or Firebase UID..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              maxLength={150}
               className="pl-9 text-xs"
             />
           </div>

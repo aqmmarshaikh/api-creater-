@@ -194,9 +194,13 @@ export function cn(...inputs: ClassValue[]) {
 ${inlinedStyles}
 `;
 
-    // src/app/layout.tsx (Injecting target fonts and stylesheets)
+    // src/app/layout.tsx (Injecting target fonts, stylesheets, and client scripts)
     const headLinkTags = (blueprint.headLinks || [])
       .map((link) => `<link rel="stylesheet" href="${link}" />`)
+      .join("\n        ");
+
+    const clientScriptTagsForNext = (blueprint.clientScripts || [])
+      .map((src) => `<script src="${src}" async></script>`)
       .join("\n        ");
 
     files["src/app/layout.tsx"] = `import type { Metadata } from "next";
@@ -218,6 +222,7 @@ export default function RootLayout({
         <meta charSet="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         ${headLinkTags}
+        ${clientScriptTagsForNext}
       </head>
       <body className="antialiased min-h-screen">
         {children}
@@ -303,21 +308,294 @@ export default function RecreatedPage() {
       .map((link) => `<link rel="stylesheet" href="${link}">`)
       .join("\n  ");
 
+    // Head scripts vs Body scripts for 100% preservation of execution timing & syntax
+    const headScripts = blueprint.headScripts && blueprint.headScripts.length > 0
+      ? blueprint.headScripts
+      : [];
+    const bodyScripts = blueprint.bodyScripts && blueprint.bodyScripts.length > 0
+      ? blueprint.bodyScripts
+      : (headScripts.length === 0 ? (blueprint.clientScripts || []) : []);
+
+    const headScriptTagsForPreview = headScripts
+      .map((src) => `<script src="${src}"></script>`)
+      .join("\n  ");
+
+    const bodyScriptTagsForPreview = bodyScripts
+      .map((src) => `<script src="${src}"></script>`)
+      .join("\n  ");
+
+    const inlineHeadScriptTagsForPreview = (blueprint.inlineHeadScripts || [])
+      .map((code) => `<script>\ntry {\n${code}\n} catch(e) {}\n</script>`)
+      .join("\n  ");
+
+    const inlineBodyScriptTagsForPreview = (
+      blueprint.inlineBodyScripts && blueprint.inlineBodyScripts.length > 0
+        ? blueprint.inlineBodyScripts
+        : (blueprint.inlineHeadScripts && blueprint.inlineHeadScripts.length > 0 ? [] : (blueprint.inlineScripts || []))
+    )
+      .map((code) => `<script>\ntry {\n${code}\n} catch(e) {}\n</script>`)
+      .join("\n  ");
+
+    const baseHref = blueprint.url.endsWith('/') ? blueprint.url : `${blueprint.url}/`;
+
     const previewHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <base href="${blueprint.url}">
+  <base href="${baseHref}">
   <title>${blueprint.title.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</title>
   <meta name="description" content="${blueprint.description.replace(/</g, "&lt;").replace(/>/g, "&gt;")}">
+  <script>
+    // CloneForge Anti-Crash, Anti-Wipe & Framebusting Armor
+    try {
+      Object.defineProperty(window, 'top', { get: function() { return window.self; }, set: function() {} });
+      Object.defineProperty(window, 'parent', { get: function() { return window.self; }, set: function() {} });
+    } catch(e) {}
+
+    // Neutralize location navigation so rogue scripts or failed bot checks cannot wipe/crash the iframe
+    try {
+      window.location.reload = function() { console.warn('[CloneForge] Neutralized location.reload()'); };
+      window.location.replace = function(u) { console.warn('[CloneForge] Neutralized location.replace():', u); };
+      window.location.assign = function(u) { console.warn('[CloneForge] Neutralized location.assign():', u); };
+    } catch(e) {}
+
+    // Prevent async document.open / document.write from wiping the document to 26 characters
+    try {
+      var _origDocOpen = document.open;
+      var _origDocWrite = document.write;
+      var _origDocWriteln = document.writeln;
+      var _pageLoaded = false;
+      window.addEventListener('DOMContentLoaded', function() { _pageLoaded = true; }, { capture: true });
+      window.addEventListener('load', function() { _pageLoaded = true; }, { capture: true });
+      document.open = function() {
+        if (_pageLoaded) {
+          console.warn('[CloneForge] Prevented async document.open() after load');
+          return this;
+        }
+        return _origDocOpen.apply(this, arguments);
+      };
+      document.write = function() {
+        if (_pageLoaded) {
+          console.warn('[CloneForge] Prevented async document.write() after load');
+          return;
+        }
+        return _origDocWrite.apply(this, arguments);
+      };
+      document.writeln = function() {
+        if (_pageLoaded) {
+          console.warn('[CloneForge] Prevented async document.writeln() after load');
+          return;
+        }
+        return _origDocWriteln.apply(this, arguments);
+      };
+    } catch(e) {}
+
+    window.addEventListener('error', function(e) {
+      // Suppress cross-origin / third-party script crashes so visual DOM is never blanked
+      e.stopImmediatePropagation();
+      return true;
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      e.stopImmediatePropagation();
+    });
+  </script>
   ${headLinkTagsForPreview}
   <style>
+    /* CloneForge Safety Overrides: Ensure DOM is always visible & full height */
+    html, body {
+      display: block !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      height: 100% !important;
+      min-height: 100% !important;
+    }
     ${inlinedStylesForPreview}
   </style>
+  ${headScriptTagsForPreview}
+  ${inlineHeadScriptTagsForPreview}
 </head>
 <body class="antialiased min-h-screen">
   ${blueprint.bodyHtml || ""}
+
+  <!-- CloneForge Single-Page Scope Notice Modal -->
+  <div id="cloneforge-scope-modal" style="display:none; position:fixed; inset:0; z-index:999999; background:rgba(0,0,0,0.7); backdrop-filter:blur(6px); align-items:center; justify-content:center; font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; padding:16px;">
+    <div style="background:#0f172a; border:1px solid #334155; border-radius:14px; max-width:480px; width:100%; padding:24px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.5); color:#f8fafc; text-align:left;">
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
+        <div style="width:38px; height:38px; border-radius:10px; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.3); display:flex; align-items:center; justify-content:center; color:#ef4444; font-size:18px; font-weight:700;">
+          &#9888;
+        </div>
+        <div>
+          <h3 style="margin:0; font-size:16px; font-weight:600; color:#f8fafc;">Single-Page Export Scope Notice</h3>
+          <p style="margin:2px 0 0; font-size:12px; color:#94a3b8;">Cloned Page Sandbox Scope</p>
+        </div>
+      </div>
+      <p style="margin:0 0 12px; font-size:13px; line-height:1.5; color:#cbd5e1;">
+        All buttons, interactions, and media on <strong>this specific cloned page</strong> are fully operational.
+      </p>
+      <p style="margin:0 0 12px; font-size:13px; line-height:1.5; color:#cbd5e1;">
+        The clicked link leads to an external route or sub-page that was not included in this single-page export:
+      </p>
+      <div style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 12px; margin-bottom:18px; word-break:break-all;">
+        <code id="cloneforge-target-url" style="font-size:12px; color:#38bdf8; font-family:monospace;"></code>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <button id="cloneforge-modal-close" type="button" style="padding:8px 16px; border-radius:8px; background:#1e293b; color:#f8fafc; border:1px solid #334155; font-size:13px; cursor:pointer; font-weight:500;">
+          Stay on Cloned Page
+        </button>
+        <a id="cloneforge-modal-open-ext" href="#" target="_blank" rel="noopener noreferrer" style="padding:8px 16px; border-radius:8px; background:#2563eb; color:#ffffff; font-size:13px; text-decoration:none; font-weight:500; display:inline-flex; align-items:center; gap:6px;">
+          Open Original Link &rarr;
+        </a>
+      </div>
+    </div>
+  </div>
+
+  ${bodyScriptTagsForPreview}
+  ${inlineBodyScriptTagsForPreview}
+
+  <script>
+    // CloneForge Smart Link, Button & Interaction Controller
+    (function() {
+      var TARGET_PAGE_URL = "${blueprint.url}";
+      var targetUrlObj = null;
+      try {
+        targetUrlObj = new URL(TARGET_PAGE_URL);
+      } catch(e) {}
+
+      function normalizePath(p) {
+        return (p || '').toLowerCase().replace(/\\/+$/, '') || '/';
+      }
+
+      function setupLinkInterception() {
+        // Intercept navigation clicks ONLY when genuinely leaving the cloned page
+        document.addEventListener('click', function(e) {
+          // If in-page JS (e.g. accordion, dropdown, menu toggle) called preventDefault, do not interfere
+          if (e.defaultPrevented) return;
+
+          var target = e.target;
+          var anchor = target.closest ? target.closest('a') : null;
+          if (!anchor) return;
+
+          var href = anchor.getAttribute('href');
+          if (!href) return;
+
+          // Pure buttons, hash jumps, protocol handlers, and interactive JS controls must run natively
+          if (
+            href === '#' ||
+            href.startsWith('#') ||
+            href.startsWith('javascript:') ||
+            href.startsWith('mailto:') ||
+            href.startsWith('tel:') ||
+            anchor.getAttribute('role') === 'button' ||
+            anchor.hasAttribute('data-toggle') ||
+            anchor.hasAttribute('data-bs-toggle')
+          ) {
+            if (href.startsWith('#') && href.length > 1) {
+              var hashId = href.substring(1);
+              var targetSection = document.getElementById(hashId) || document.querySelector('[name=\"' + hashId + '\"]');
+              if (targetSection) {
+                e.preventDefault();
+                targetSection.scrollIntoView({ behavior: 'smooth' });
+              }
+            }
+            return;
+          }
+
+          if (!targetUrlObj) return;
+
+          // Parse destination URL against base target URL
+          var destUrlObj = null;
+          try {
+            destUrlObj = new URL(anchor.href, TARGET_PAGE_URL);
+          } catch(err) {
+            return;
+          }
+
+          var isSameOrigin = destUrlObj.origin.toLowerCase() === targetUrlObj.origin.toLowerCase();
+          var isSamePath = normalizePath(destUrlObj.pathname) === normalizePath(targetUrlObj.pathname);
+
+          // If it leads to the same page, keep on page (handle optional anchor hash scroll)
+          if (isSameOrigin && isSamePath) {
+            if (destUrlObj.hash) {
+              var hashId = destUrlObj.hash.substring(1);
+              var targetSection = document.getElementById(hashId) || document.querySelector('[name=\"' + hashId + '\"]');
+              if (targetSection) {
+                e.preventDefault();
+                targetSection.scrollIntoView({ behavior: 'smooth' });
+              }
+            }
+            return;
+          }
+
+          // Genuinely external route or unexported subpage: show single-page scope notice!
+          e.preventDefault();
+          e.stopPropagation();
+
+          var modal = document.getElementById('cloneforge-scope-modal');
+          var urlSpan = document.getElementById('cloneforge-target-url');
+          var extBtn = document.getElementById('cloneforge-modal-open-ext');
+          if (modal && urlSpan && extBtn) {
+            urlSpan.textContent = anchor.getAttribute('href') || anchor.href;
+            extBtn.href = anchor.href;
+            modal.style.display = 'flex';
+          }
+        }, false);
+
+        // Modal dismissal listeners
+        var closeBtn = document.getElementById('cloneforge-modal-close');
+        var modal = document.getElementById('cloneforge-scope-modal');
+        if (closeBtn && modal) {
+          closeBtn.onclick = function() { modal.style.display = 'none'; };
+          modal.onclick = function(ev) { if (ev.target === modal) modal.style.display = 'none'; };
+          document.addEventListener('keydown', function(ev) {
+            if (ev.key === 'Escape' && modal.style.display === 'flex') {
+              modal.style.display = 'none';
+            }
+          });
+        }
+      }
+
+      function setupFormHandling() {
+        document.addEventListener('submit', function(e) {
+          e.preventDefault();
+          var toast = document.getElementById('cloneforge-toast');
+          if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'cloneforge-toast';
+            toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e293b;color:#f8fafc;padding:10px 20px;border-radius:10px;font-size:13px;border:1px solid #3b82f6;box-shadow:0 10px 25px rgba(0,0,0,0.4);z-index:9999999;transition:opacity 0.3s;font-family:system-ui,sans-serif;pointer-events:none;';
+            document.body.appendChild(toast);
+          }
+          toast.textContent = "Form action captured in sandbox preview! Wire to your backend in the exported Next.js code.";
+          toast.style.opacity = '1';
+          setTimeout(function() { toast.style.opacity = '0'; }, 3500);
+        });
+      }
+
+      function adjustScaleAndLayout() {
+        if (window.jQuery) {
+          try { window.jQuery(window).trigger('resize'); } catch (e) {}
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+          setupLinkInterception();
+          setupFormHandling();
+          adjustScaleAndLayout();
+        });
+      } else {
+        setupLinkInterception();
+        setupFormHandling();
+        adjustScaleAndLayout();
+      }
+
+      window.addEventListener('load', function() {
+        setTimeout(adjustScaleAndLayout, 100);
+        setTimeout(adjustScaleAndLayout, 500);
+      });
+      window.addEventListener('resize', adjustScaleAndLayout);
+    })();
+  </script>
 </body>
 </html>`;
 

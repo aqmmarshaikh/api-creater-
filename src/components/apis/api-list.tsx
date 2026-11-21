@@ -56,6 +56,7 @@ export function ApiList({ keys, stats, onOpenCreate, onRefresh }: ApiListProps) 
             placeholder="Search API keys..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            maxLength={150}
             className="pl-9 h-9 text-xs"
           />
         </div>

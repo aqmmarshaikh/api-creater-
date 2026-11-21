@@ -47,6 +47,7 @@ export interface SinglePageBlueprint {
   sections: ExtractedSection[];
   extractedSvgs: Array<{ name: string; markup: string }>;
   extractedImages: Array<{ url: string; alt: string }>;
+  extractedVideos?: Array<{ src: string; poster?: string; type?: string }>;
   discoveredEndpoints: Array<{ path: string; method: string; purpose?: string }>;
   techStackDetected: string[];
   rawHtml?: string;
@@ -56,6 +57,13 @@ export interface SinglePageBlueprint {
   headerHtml?: string;
   mainHtml?: string;
   footerHtml?: string;
+  clientScripts?: string[];
+  inlineScripts?: string[];
+  headScripts?: string[];
+  bodyScripts?: string[];
+  inlineHeadScripts?: string[];
+  inlineBodyScripts?: string[];
+  isCanvasEngine?: boolean;
 }
 
 export interface GeneratedProjectFile {

@@ -23,6 +23,9 @@ import {
   Eye,
   ArrowRight,
   Clock,
+  ShieldAlert,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { GeneratedCodebase } from "@/types/site-cloner";
 
@@ -31,6 +34,7 @@ export default function CloneForgePage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+  const [isSecurityBlocked, setIsSecurityBlocked] = useState(false);
   const [codebase, setCodebase] = useState<GeneratedCodebase | null>(null);
 
   // Active view tab & controls
@@ -41,6 +45,17 @@ export default function CloneForgePage() {
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [iframeKey, setIframeKey] = useState(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFullscreen]);
 
   useEffect(() => {
     let timer: NodeJS.Timeout | undefined;
@@ -55,42 +70,46 @@ export default function CloneForgePage() {
     };
   }, [isGenerating]);
 
-  const handleGenerate = async (targetOverride?: string) => {
+  const handleGenerate = async (targetOverride?: string, isRefresh = false) => {
     const urlToUse = (targetOverride || inputUrl).trim();
     if (!urlToUse) {
       setError("Please enter a valid website URL to recreate.");
       return;
     }
+    if (urlToUse.length > 2048) {
+      setError("Website URL exceeds maximum safety limit of 2,048 characters.");
+      return;
+    }
 
     setError(null);
+    setIsSecurityBlocked(false);
     setIsGenerating(true);
-    setGenerationStep("Validating URL & SSRF security guardrails...");
+    setGenerationStep("Initializing Headless Chromium in 1920x1080 sandbox...");
+
+    const t1 = setTimeout(() => {
+      setGenerationStep("Deep human-emulation scrolling & lazy-image hydration (~10-20s)...");
+    }, 1800);
+
+    const t2 = setTimeout(() => {
+      setGenerationStep("Extracting fully hydrated DOM, vector SVGs & color tokens...");
+    }, 9000);
+
+    const t3 = setTimeout(() => {
+      setGenerationStep("Inlining stylesheets & synthesizing Next.js 14 App Router architecture...");
+    }, 16000);
 
     try {
-      setTimeout(() => {
-        setGenerationStep("Extracting single-page DOM, design tokens & typography...");
-      }, 700);
-
-      setTimeout(() => {
-        setGenerationStep("Harvesting vector SVGs, component classes & layout structure...");
-      }, 1600);
-
-      setTimeout(() => {
-        setGenerationStep("Synthesizing modular Next.js 14 App Router architecture...");
-      }, 2500);
-
-      setTimeout(() => {
-        setGenerationStep("Compiling standalone localhost sandbox preview...");
-      }, 3400);
-
       const response = await fetch("/api/v1/clone-forge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: urlToUse }),
+        body: JSON.stringify({ url: urlToUse, refresh: isRefresh }),
       });
 
       const data = await response.json();
       if (!response.ok || !data.success) {
+        if (data.isSecurityBlocked) {
+          setIsSecurityBlocked(true);
+        }
         throw new Error(data.error || "Failed to recreate single page codebase.");
       }
 
@@ -100,6 +119,9 @@ export default function CloneForgePage() {
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred during recreation.");
     } finally {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
       setIsGenerating(false);
       setGenerationStep("");
     }
@@ -124,7 +146,7 @@ export default function CloneForgePage() {
 
   const handleOpenLocalhost = () => {
     if (!codebase) return;
-    window.open(`/dashboard/clone-forge/preview?id=${codebase.id}`, "_blank");
+    window.open(`/preview?id=${codebase.id}`, "_blank");
   };
 
   const fileList = codebase ? Object.keys(codebase.files).sort() : [];
@@ -166,6 +188,7 @@ export default function CloneForgePage() {
               onChange={(e) => setInputUrl(e.target.value)}
               placeholder="e.g. techyhospital.vercel.app or https://example.com/landing"
               disabled={isGenerating}
+              maxLength={2048}
               className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
             />
           </div>
@@ -232,10 +255,43 @@ export default function CloneForgePage() {
 
         {/* Error Alert */}
         {error && (
-          <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-500">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
+          isSecurityBlocked ? (
+            <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-600 dark:text-amber-400">
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-amber-500" />
+                <div className="space-y-1.5 flex-1">
+                  <div className="font-bold text-sm text-foreground flex items-center justify-between">
+                    <span className="flex items-center gap-2">
+                      <span>Anti-Bot Security Protection Detected</span>
+                      <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                        WAF Shield
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleGenerate(undefined, true)}
+                      disabled={isGenerating}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 transition-colors"
+                    >
+                      <RotateCw className={`h-3 w-3 ${isGenerating ? "animate-spin" : ""}`} />
+                      <span>Retry Deep Re-crawl</span>
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {error}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground/80">
+                    The target website enforces strict anti-bot policies (e.g. Cloudflare Turnstile, Akamai Bot Shield, or PerimeterX) that block automated headless browser access. To preserve code fidelity and avoid incomplete output, extraction was safely halted.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-500">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )
         )}
       </div>
 
@@ -269,6 +325,27 @@ export default function CloneForgePage() {
 
             {/* Primary Action Buttons */}
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleGenerate(undefined, true)}
+                disabled={isGenerating}
+                className="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-secondary transition-colors"
+                title="Bypass any cache and re-crawl the page afresh with deep image hydration"
+              >
+                <RotateCw className={`h-4 w-4 text-primary ${isGenerating ? "animate-spin" : ""}`} />
+                <span>Re-crawl & Refresh</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary shadow-sm hover:bg-primary/20 transition-colors"
+                title="Open live recreated website in 100% full-screen view"
+              >
+                <Maximize2 className="h-4 w-4" />
+                <span>Full Screen Preview</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleOpenLocalhost}
@@ -336,12 +413,23 @@ export default function CloneForgePage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  title="Refresh Preview"
+                  title="Deep Re-crawl Page (Headless Chromium)"
+                  onClick={() => handleGenerate(undefined, true)}
+                  disabled={isGenerating}
+                  className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                >
+                  <RotateCw className={`h-3.5 w-3.5 ${isGenerating ? "animate-spin" : ""}`} />
+                  <span>Deep Re-crawl</span>
+                </button>
+
+                <button
+                  type="button"
+                  title="Reload Preview Frame"
                   onClick={() => setIframeKey((prev) => prev + 1)}
                   className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-secondary/50 px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
                 >
                   <RotateCw className="h-3.5 w-3.5" />
-                  <span>Refresh Preview</span>
+                  <span>Reload Frame</span>
                 </button>
 
                 <div className="flex items-center gap-1 bg-secondary/50 p-1 rounded-lg border border-border/80 text-muted-foreground">
@@ -376,6 +464,16 @@ export default function CloneForgePage() {
                     <Smartphone className="h-4 w-4" />
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  title="Full Screen View (Esc to exit)"
+                  onClick={() => setIsFullscreen(true)}
+                  className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-secondary/50 px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                >
+                  <Maximize2 className="h-3.5 w-3.5 text-primary" />
+                  <span className="hidden sm:inline">Full Screen</span>
+                </button>
               </div>
             )}
           </div>
@@ -405,7 +503,6 @@ export default function CloneForgePage() {
                   <iframe
                     key={iframeKey}
                     srcDoc={codebase.previewHtml}
-                    src={`/api/v1/clone-forge?id=${codebase.id}&action=preview`}
                     title="Live Recreated Page Preview"
                     className="w-full h-full border-0"
                     sandbox="allow-scripts allow-same-origin allow-forms"
@@ -557,6 +654,112 @@ export default function CloneForgePage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Full-Screen Preview Overlay Modal */}
+      {isFullscreen && codebase && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100 animate-in fade-in duration-200">
+          {/* Full-screen top toolbar */}
+          <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 py-2.5 backdrop-blur">
+            <div className="flex items-center gap-3">
+              <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-sm text-white">{codebase.domain}</span>
+                <span className="rounded bg-slate-800 border border-slate-700 px-2 py-0.5 text-[11px] font-mono text-slate-300">
+                  Full-Screen Live Sandbox
+                </span>
+              </div>
+            </div>
+
+            {/* Viewport switchers & Actions */}
+            <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-1 bg-slate-800/80 p-1 rounded-lg border border-slate-700 text-slate-400">
+                <button
+                  type="button"
+                  title="Desktop View (Full Width)"
+                  onClick={() => setViewportMode("desktop")}
+                  className={`rounded p-1.5 transition-colors ${
+                    viewportMode === "desktop" ? "bg-slate-700 text-white shadow-sm" : "hover:text-white"
+                  }`}
+                >
+                  <Laptop className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  title="Tablet View (768px)"
+                  onClick={() => setViewportMode("tablet")}
+                  className={`rounded p-1.5 transition-colors ${
+                    viewportMode === "tablet" ? "bg-slate-700 text-white shadow-sm" : "hover:text-white"
+                  }`}
+                >
+                  <Tablet className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  title="Mobile View (375px)"
+                  onClick={() => setViewportMode("mobile")}
+                  className={`rounded p-1.5 transition-colors ${
+                    viewportMode === "mobile" ? "bg-slate-700 text-white shadow-sm" : "hover:text-white"
+                  }`}
+                >
+                  <Smartphone className="h-4 w-4" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                title="Reload Preview Frame"
+                onClick={() => setIframeKey((prev) => prev + 1)}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 hover:text-white transition-colors"
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                <span>Reload</span>
+              </button>
+
+              <button
+                type="button"
+                title="Re-crawl & Refresh"
+                onClick={() => handleGenerate(undefined, true)}
+                disabled={isGenerating}
+                className="flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/20 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/30 transition-colors"
+              >
+                <RotateCw className={`h-3.5 w-3.5 ${isGenerating ? "animate-spin" : ""}`} />
+                <span>Re-crawl</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(false)}
+                className="flex items-center gap-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 px-3 py-1.5 text-xs font-semibold transition-colors"
+                title="Exit Full-Screen (or press Escape)"
+              >
+                <Minimize2 className="h-4 w-4" />
+                <span>Exit Full Screen (Esc)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Full-screen iframe container */}
+          <div className="flex-1 flex justify-center items-center bg-slate-900/60 p-2 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 rounded-lg shadow-2xl bg-white overflow-hidden ${
+                viewportMode === "desktop"
+                  ? "w-full"
+                  : viewportMode === "tablet"
+                  ? "w-[768px]"
+                  : "w-[375px]"
+              }`}
+            >
+              <iframe
+                key={`fullscreen-${iframeKey}`}
+                srcDoc={codebase.previewHtml}
+                title="Full-Screen Live Recreated Page"
+                className="w-full h-full border-0"
+                sandbox="allow-scripts allow-same-origin allow-forms"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

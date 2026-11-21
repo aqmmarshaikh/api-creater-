@@ -250,6 +250,7 @@ export default function ApiIntelligencePage() {
               placeholder="Search API keys..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              maxLength={150}
               className="text-xs h-8"
             />
           </div>

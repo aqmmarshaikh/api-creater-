@@ -331,6 +331,7 @@ export default function MasterDangerZonePage() {
                   value={confirmationInput}
                   onChange={(e) => setConfirmationInput(e.target.value)}
                   placeholder="Type 'DELETE EVERYTHING' here..."
+                  maxLength={50}
                   className="font-mono text-xs text-destructive border-destructive/40"
                   autoFocus
                 />

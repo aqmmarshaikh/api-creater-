@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { confirmationPhrase, categories } = body;
 
-    if (confirmationPhrase !== "DELETE EVERYTHING") {
+    if (!confirmationPhrase || typeof confirmationPhrase !== "string" || confirmationPhrase.length > 50 || confirmationPhrase !== "DELETE EVERYTHING") {
       return NextResponse.json(
         {
           success: false,

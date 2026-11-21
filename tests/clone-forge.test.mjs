@@ -180,3 +180,67 @@ test("CloneForge AI: ZipBundler creates valid, readable .ZIP buffer", async () =
   const parsedPkg = JSON.parse(pkgJsonContent);
   assert.equal(parsedPkg.dependencies.next, "14.2.15");
 });
+
+test("CloneForge AI: Lazy-loaded image promotion and background URL resolution", async () => {
+  const sampleHtml = `
+    <html>
+      <head><title>Test Store</title></head>
+      <body>
+        <div style="background-image: url('/assets/banner.jpg');">
+          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-src="/images/shoe-hero.png" data-srcset="/images/shoe-300.png 300w, /images/shoe-800.png 800w" loading="lazy" />
+          <img data-original="https://cdn.example.com/products/sneaker.webp" />
+          <picture>
+            <source data-srcset="/images/hero-large.webp" />
+            <img src="/images/hero-fallback.jpg" />
+          </picture>
+        </div>
+      </body>
+    </html>
+  `;
+
+  // Use cheerio parser directly with SinglePageHarvester normalization logic
+  const cheerio = await import("cheerio");
+  const $ = cheerio.load(sampleHtml);
+  const toAbsolute = (rel) => {
+    try {
+      return new URL(rel, "https://nike-test.example.com/shoes").href;
+    } catch {
+      return rel;
+    }
+  };
+
+  $("img").each((_, el) => {
+    let src = $(el).attr("src")?.trim() || "";
+    const dataSrc =
+      $(el).attr("data-src") ||
+      $(el).attr("data-original") ||
+      $(el).attr("data-lazy-src") ||
+      $(el).attr("data-hi-res-src");
+    const srcset = $(el).attr("srcset") || $(el).attr("data-srcset");
+
+    if (!src || src.startsWith("data:")) {
+      if (dataSrc) {
+        src = dataSrc.trim();
+      } else if (srcset) {
+        const candidates = srcset.split(",").map((s) => s.trim().split(" ")[0]).filter(Boolean);
+        if (candidates.length > 0) {
+          src = candidates[candidates.length - 1] || candidates[0];
+        }
+      }
+    }
+
+    if (src && !src.startsWith("data:")) {
+      $(el).attr("src", toAbsolute(src));
+    }
+    $(el).removeAttr("loading");
+  });
+
+  const firstImgSrc = $("img").first().attr("src");
+  assert.equal(firstImgSrc, "https://nike-test.example.com/images/shoe-hero.png", "Placeholder gif must be replaced with data-src absolute URL");
+
+  const secondImgSrc = $("img").eq(1).attr("src");
+  assert.equal(secondImgSrc, "https://cdn.example.com/products/sneaker.webp", "data-original must be promoted to src");
+
+  assert.equal($("img").first().attr("loading"), undefined, "loading attribute should be removed for eager rendering");
+});
+

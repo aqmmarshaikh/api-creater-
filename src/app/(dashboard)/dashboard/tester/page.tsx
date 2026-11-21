@@ -736,6 +736,7 @@ export default function UltimateTesterPage() {
                 placeholder="TB_live_••••••••••••••••••••••••••••••••"
                 value={techyApiKey1}
                 onChange={(e) => setTechyApiKey1(e.target.value)}
+                maxLength={128}
                 className="font-mono text-xs bg-background/80"
               />
             </div>
@@ -842,6 +843,7 @@ export default function UltimateTesterPage() {
                   placeholder={serverHasGeminiKey ? "Using server key (or override here)..." : "AIzaSy••••••••••••••••••••••••••••"}
                   value={geminiApiKey}
                   onChange={(e) => setGeminiApiKey(e.target.value)}
+                  maxLength={128}
                   className="font-mono text-xs bg-background/80"
                 />
               </div>
@@ -876,6 +878,7 @@ export default function UltimateTesterPage() {
                 placeholder="e.g. who is ammar shaikh in techyboy ?"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
+                maxLength={1000}
                 className="text-xs bg-background/80"
               />
             </div>
@@ -955,6 +958,7 @@ export default function UltimateTesterPage() {
                 placeholder="TB_live_••••••••••••••••••••••••••••••••"
                 value={techyApiKey3}
                 onChange={(e) => setTechyApiKey3(e.target.value)}
+                maxLength={128}
                 className="font-mono text-xs bg-background/80"
               />
             </div>

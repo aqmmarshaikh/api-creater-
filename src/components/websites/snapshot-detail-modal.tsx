@@ -880,6 +880,7 @@ export function SnapshotDetailModal({ open, onClose, snapshot }: SnapshotDetailM
                         placeholder="Filter endpoints..."
                         value={apiSearchQuery}
                         onChange={(e) => setApiSearchQuery(e.target.value)}
+                        maxLength={150}
                         className="bg-secondary/50 border border-border/60 rounded-md px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary w-32 sm:w-44"
                       />
                     </div>

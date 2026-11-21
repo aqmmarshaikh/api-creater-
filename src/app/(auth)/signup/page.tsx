@@ -142,6 +142,7 @@ export default function SignupPage() {
               placeholder="Ammar Khan"
               className="pl-9"
               disabled={loading}
+              maxLength={100}
               required
             />
           </div>
@@ -158,6 +159,7 @@ export default function SignupPage() {
               placeholder="developer@example.com"
               className="pl-9"
               disabled={loading}
+              maxLength={100}
               required
             />
           </div>
@@ -174,6 +176,7 @@ export default function SignupPage() {
               placeholder="Minimum 8 characters"
               className="pl-9 pr-9"
               disabled={loading}
+              maxLength={128}
               required
             />
             <button
@@ -197,6 +200,7 @@ export default function SignupPage() {
               placeholder="Re-enter password"
               className="pl-9 pr-9"
               disabled={loading}
+              maxLength={128}
               required
             />
           </div>

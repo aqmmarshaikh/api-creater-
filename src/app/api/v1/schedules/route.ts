@@ -106,13 +106,41 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!body.targetUrl) {
+    if (!body.targetUrl || typeof body.targetUrl !== "string") {
       return NextResponse.json(
         {
           success: false,
           error: {
             code: "VALIDATION_ERROR",
             message: "Field 'targetUrl' is required.",
+          },
+          meta: { requestId },
+        },
+        { status: 400 }
+      );
+    }
+
+    if (body.targetUrl.length > 2048) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Field 'targetUrl' exceeds maximum limit of 2,048 characters.",
+          },
+          meta: { requestId },
+        },
+        { status: 400 }
+      );
+    }
+
+    if (body.name && typeof body.name === "string" && body.name.length > 100) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Field 'name' exceeds maximum limit of 100 characters.",
           },
           meta: { requestId },
         },

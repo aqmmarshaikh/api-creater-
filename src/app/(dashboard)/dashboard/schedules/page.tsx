@@ -627,6 +627,7 @@ function SchedulesDepartmentContent() {
                   placeholder="https://example.com"
                   value={customUrl}
                   onChange={(e) => setCustomUrl(e.target.value)}
+                  maxLength={2048}
                   required
                   className="h-10 text-xs"
                 />

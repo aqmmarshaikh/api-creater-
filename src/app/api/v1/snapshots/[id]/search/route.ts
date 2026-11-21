@@ -32,6 +32,17 @@ async function handleSearch(snapshotId: string, query: string, topK: number, req
     );
   }
 
+  if (query.length > 500) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "QUERY_TOO_LONG", message: "Search query exceeds maximum limit of 500 characters." },
+        meta: { requestId },
+      },
+      { status: 400 }
+    );
+  }
+
   const safeTopK = Math.min(Math.max(1, isNaN(topK) ? 5 : topK), 50);
 
   try {
