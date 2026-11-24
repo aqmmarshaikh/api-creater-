@@ -502,6 +502,7 @@ export default function CloneForgePage() {
                 >
                   <iframe
                     key={iframeKey}
+                    srcDoc={codebase.previewHtml}
                     src={`/api/v1/clone-forge?id=${codebase.id}&action=preview`}
                     title="Live Recreated Page Preview"
                     className="w-full h-full border-0"
@@ -753,6 +754,7 @@ export default function CloneForgePage() {
             >
               <iframe
                 key={`fullscreen-${iframeKey}`}
+                srcDoc={codebase.previewHtml}
                 src={`/api/v1/clone-forge?id=${codebase.id}&action=preview`}
                 title="Full-Screen Live Recreated Page"
                 className="w-full h-full border-0"

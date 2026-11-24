@@ -330,7 +330,7 @@ export default function RecreatedPage() {
       .join("\n  ");
 
     const inlineHeadScriptTagsForPreview = (blueprint.inlineHeadScripts || [])
-      .map((code) => `<script>\ntry {\n${code}\n} catch(e) {}\n</script>`)
+      .map((code) => `<script>\ntry {\n${code.replace(/<\/script/gi, '<\\/script')}\n} catch(e) {}\n</script>`)
       .join("\n  ");
 
     const inlineBodyScriptTagsForPreview = (
@@ -338,7 +338,7 @@ export default function RecreatedPage() {
         ? blueprint.inlineBodyScripts
         : (blueprint.inlineHeadScripts && blueprint.inlineHeadScripts.length > 0 ? [] : (blueprint.inlineScripts || []))
     )
-      .map((code) => `<script>\ntry {\n${code}\n} catch(e) {}\n</script>`)
+      .map((code) => `<script>\ntry {\n${code.replace(/<\/script/gi, '<\\/script')}\n} catch(e) {}\n</script>`)
       .join("\n  ");
 
     const baseHref = blueprint.url.endsWith('/') ? blueprint.url : `${blueprint.url}/`;
@@ -428,35 +428,23 @@ export default function RecreatedPage() {
       }
     } catch(e) {}
 
-    // 5. Prevent async document.open / document.write from wiping the document to 26 characters
+    // 5. Completely neutralize document.open / document.write on instance and prototype to prevent DOM wiping or syntax corruption
     try {
-      var _origDocOpen = document.open;
-      var _origDocWrite = document.write;
-      var _origDocWriteln = document.writeln;
-      var _pageLoaded = false;
-      window.addEventListener('DOMContentLoaded', function() { _pageLoaded = true; }, { capture: true });
-      window.addEventListener('load', function() { _pageLoaded = true; }, { capture: true });
-      document.open = function() {
-        if (_pageLoaded) {
-          console.warn('[CloneForge] Prevented async document.open() after load');
-          return this;
-        }
-        return _origDocOpen.apply(this, arguments);
-      };
-      document.write = function() {
-        if (_pageLoaded) {
-          console.warn('[CloneForge] Prevented async document.write() after load');
-          return;
-        }
-        return _origDocWrite.apply(this, arguments);
-      };
-      document.writeln = function() {
-        if (_pageLoaded) {
-          console.warn('[CloneForge] Prevented async document.writeln() after load');
-          return;
-        }
-        return _origDocWriteln.apply(this, arguments);
-      };
+      var _noop = function() {};
+      document.open = function() { return this; };
+      document.close = function() { return this; };
+      document.write = _noop;
+      document.writeln = _noop;
+      if (window.Document && window.Document.prototype) {
+        window.Document.prototype.write = _noop;
+        window.Document.prototype.writeln = _noop;
+        window.Document.prototype.open = function() { return this; };
+        window.Document.prototype.close = function() { return this; };
+      }
+      if (window.HTMLDocument && window.HTMLDocument.prototype) {
+        window.HTMLDocument.prototype.write = _noop;
+        window.HTMLDocument.prototype.writeln = _noop;
+      }
     } catch(e) {}
 
     // 6. Suppress cross-origin / third-party script crashes so visual DOM is never blanked
