@@ -505,7 +505,7 @@ export default function CloneForgePage() {
                     src={`/api/v1/clone-forge?id=${codebase.id}&action=preview`}
                     title="Live Recreated Page Preview"
                     className="w-full h-full border-0"
-                    sandbox="allow-scripts allow-same-origin allow-forms"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
                   />
                 </div>
               </div>
@@ -756,7 +756,7 @@ export default function CloneForgePage() {
                 src={`/api/v1/clone-forge?id=${codebase.id}&action=preview`}
                 title="Full-Screen Live Recreated Page"
                 className="w-full h-full border-0"
-                sandbox="allow-scripts allow-same-origin allow-forms"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
               />
             </div>
           </div>

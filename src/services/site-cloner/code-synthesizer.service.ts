@@ -544,6 +544,11 @@ export default function RecreatedPage() {
           var anchor = target.closest ? target.closest('a') : null;
           if (!anchor) return;
 
+          // Do NOT intercept clicks on the modal's own buttons/links!
+          if (anchor.id === 'cloneforge-modal-open-ext' || (anchor.closest && anchor.closest('#cloneforge-scope-modal'))) {
+            return;
+          }
+
           var href = anchor.getAttribute('href');
           if (!href) return;
 
@@ -603,15 +608,32 @@ export default function RecreatedPage() {
           var urlSpan = document.getElementById('cloneforge-target-url');
           var extBtn = document.getElementById('cloneforge-modal-open-ext');
           if (modal && urlSpan && extBtn) {
-            urlSpan.textContent = anchor.getAttribute('href') || anchor.href;
-            extBtn.href = anchor.href;
+            var fullDestUrl = destUrlObj ? destUrlObj.href : (anchor.href || anchor.getAttribute('href') || '');
+            urlSpan.textContent = fullDestUrl;
+            extBtn.href = fullDestUrl;
+            extBtn.setAttribute('data-href', fullDestUrl);
             modal.style.display = 'flex';
           }
         }, false);
 
-        // Modal dismissal listeners
+        // Modal dismissal & external link opening listeners
         var closeBtn = document.getElementById('cloneforge-modal-close');
+        var extBtn = document.getElementById('cloneforge-modal-open-ext');
         var modal = document.getElementById('cloneforge-scope-modal');
+        if (extBtn) {
+          extBtn.onclick = function(ev) {
+            ev.stopPropagation();
+            var targetUrl = extBtn.getAttribute('data-href') || extBtn.getAttribute('href');
+            if (targetUrl && targetUrl !== '#' && !targetUrl.startsWith('javascript:')) {
+              try {
+                window.open(targetUrl, '_blank');
+              } catch(e) {
+                window.location.href = targetUrl;
+              }
+            }
+            if (modal) modal.style.display = 'none';
+          };
+        }
         if (closeBtn && modal) {
           closeBtn.onclick = function() { modal.style.display = 'none'; };
           modal.onclick = function(ev) { if (ev.target === modal) modal.style.display = 'none'; };
