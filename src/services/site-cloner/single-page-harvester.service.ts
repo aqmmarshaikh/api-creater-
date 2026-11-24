@@ -144,6 +144,19 @@ export class SinglePageHarvesterService {
     // 3. Deep Cheerio parsing & URL normalization to Absolute
     const $ = cheerio.load(html);
 
+    // Capture target's <html> and <body> attributes (dark mode classes, theme tokens, lang, dir)
+    const htmlAttrs: Record<string, string> = {};
+    const htmlNode = $("html")[0];
+    if (htmlNode && htmlNode.attribs) {
+      Object.assign(htmlAttrs, htmlNode.attribs);
+    }
+
+    const bodyAttrs: Record<string, string> = {};
+    const bodyNode = $("body")[0];
+    if (bodyNode && bodyNode.attribs) {
+      Object.assign(bodyAttrs, bodyNode.attribs);
+    }
+
     // Resolve all relative URLs to absolute URLs so assets load 100% identically!
     const toAbsolute = (rel: string): string => {
       if (!rel) return "";
@@ -247,10 +260,57 @@ export class SinglePageHarvesterService {
       }
     });
 
-    // Normalize SVG use tags
+    // Normalize SVG use tags: Pre-fetch & Inline external SVG sprite symbols to eliminate CORS icon failures
+    const spriteUrls = new Set<string>();
     $("svg use").each((_, el) => {
       const href = $(el).attr("href") || $(el).attr("xlink:href");
-      if (href && !href.startsWith("#") && !href.startsWith("data:")) {
+      if (href && href.includes("#") && !href.startsWith("#") && !href.startsWith("data:")) {
+        const [urlPart] = href.split("#");
+        if (urlPart) {
+          spriteUrls.add(toAbsolute(urlPart));
+        }
+      }
+    });
+
+    const inlinedSymbols: string[] = [];
+    for (const spriteUrl of Array.from(spriteUrls).slice(0, 5)) {
+      try {
+        const spriteRes = await fetch(spriteUrl, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+            Accept: "image/svg+xml,text/xml,*/*",
+          },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (spriteRes.ok) {
+          const spriteSvg = await spriteRes.text();
+          if (spriteSvg && spriteSvg.length < 600000) {
+            const $sprite = cheerio.load(spriteSvg, { xmlMode: true });
+            $sprite("symbol, defs > *").each((_, sym) => {
+              const symHtml = $sprite.html(sym);
+              if (symHtml) inlinedSymbols.push(symHtml);
+            });
+          }
+        }
+      } catch (err: any) {
+        console.warn(`[SinglePageHarvester] SVG Sprite fetch skipped: ${err.message}`);
+      }
+    }
+
+    if (inlinedSymbols.length > 0) {
+      $("body").prepend(`<svg style="display:none;" aria-hidden="true">${inlinedSymbols.join("")}</svg>`);
+    }
+
+    // Now rewrite all svg use tags that referenced an external sprite to local ID references:
+    $("svg use").each((_, el) => {
+      let href = $(el).attr("href") || $(el).attr("xlink:href");
+      if (href && href.includes("#")) {
+        const hashIdx = href.indexOf("#");
+        const symbolId = href.substring(hashIdx); // e.g. "#icon-controller"
+        if ($(el).attr("href")) $(el).attr("href", symbolId);
+        if ($(el).attr("xlink:href")) $(el).attr("xlink:href", symbolId);
+      } else if (href && !href.startsWith("#") && !href.startsWith("data:")) {
         const abs = toAbsolute(href);
         if ($(el).attr("href")) $(el).attr("href", abs);
         if ($(el).attr("xlink:href")) $(el).attr("xlink:href", abs);
@@ -278,12 +338,14 @@ export class SinglePageHarvesterService {
     // 4. Extract Stylesheets & Custom CSS (Inline + Fetch External CSS bundles!)
     const headLinks: string[] = [];
     const externalCssUrls: string[] = [];
-    $('link[rel*="stylesheet"], link[rel*="preload"]').each((_, el) => {
+    $('link[rel="stylesheet"], link[rel*="stylesheet"], link[as="style"]').each((_, el) => {
       const href = $(el).attr("href");
       if (href) {
         const absHref = toAbsolute(href);
-        headLinks.push(absHref);
-        if ($(el).attr("rel")?.includes("stylesheet")) {
+        if (!headLinks.includes(absHref)) {
+          headLinks.push(absHref);
+        }
+        if (!externalCssUrls.includes(absHref)) {
           externalCssUrls.push(absHref);
         }
       }
@@ -389,7 +451,7 @@ export class SinglePageHarvesterService {
     const trackerPattern =
       /google-analytics|googletagmanager|googlesyndication|adsense|pagead|doubleclick|connect\.facebook\.net|clarity\.ms|hotjar|segment\.io|heapanalytics|datadoghq|sentry\.io|gtag|dataLayer|beacon|cdn-cgi|zaraz|challenge-platform|__CF\$cv\$params|_cf_chl_opt|llvpn|popads|propellerads|adsterra|monetag|adnxs|adservice|adserver|adroll|outbrain|taboola|criteo|yandex|metrika|histats/i;
     const spaFrameworkChunkPattern =
-      /_next\/static\/chunks\/(webpack|main-app|framework|app|react)|_nuxt\/(entry|app)|runtime\.[a-z0-9]+\.js|polyfills\.[a-z0-9]+\.js/i;
+      /_next\/static\/chunks\/|_nuxt\/|runtime\.[a-z0-9]+\.js|polyfills\.[a-z0-9]+\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/app-[a-zA-Z0-9_-]+\.js/i;
 
     // Detect domain-lock, anti-mirror, or framebusting scripts that attempt to blank out or navigate away
     const isDomainLockOrFramebuster = (code: string) => {
@@ -452,7 +514,13 @@ export class SinglePageHarvesterService {
       } else {
         const code = $(el).html()?.trim() || "";
         const isHydrationPayload =
-          code.startsWith("self.__next_f") || code.startsWith("window.__NEXT_DATA__");
+          code.startsWith("self.__next_f") ||
+          code.startsWith("window.__NEXT_DATA__") ||
+          code.includes("Livewire.start") ||
+          code.includes("window.livewire") ||
+          code.includes("livewire:load") ||
+          code.includes("window.Turbo") ||
+          code.includes("Alpine.start");
         if (
           code &&
           !trackerPattern.test(code) &&
@@ -603,6 +671,8 @@ export class SinglePageHarvesterService {
       techStackDetected,
       rawHtml,
       bodyHtml,
+      htmlAttrs,
+      bodyAttrs,
       headLinks,
       customStyles,
       headerHtml,

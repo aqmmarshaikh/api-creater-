@@ -52,6 +52,8 @@ export interface SinglePageBlueprint {
   techStackDetected: string[];
   rawHtml?: string;
   bodyHtml?: string;
+  htmlAttrs?: Record<string, string>;
+  bodyAttrs?: Record<string, string>;
   headLinks?: string[];
   customStyles?: string[];
   headerHtml?: string;

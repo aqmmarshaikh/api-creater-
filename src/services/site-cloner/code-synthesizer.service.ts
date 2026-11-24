@@ -203,6 +203,11 @@ ${inlinedStyles}
       .map((src) => `<script src="${src}" async></script>`)
       .join("\n        ");
 
+    const htmlLang = blueprint.htmlAttrs?.lang || "en";
+    const bodyClass = blueprint.bodyAttrs?.class
+      ? `${blueprint.bodyAttrs.class} antialiased min-h-screen`
+      : "antialiased min-h-screen";
+
     files["src/app/layout.tsx"] = `import type { Metadata } from "next";
 import "./globals.css";
 
@@ -217,14 +222,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="${htmlLang}">
       <head>
         <meta charSet="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         ${headLinkTags}
         ${clientScriptTagsForNext}
       </head>
-      <body className="antialiased min-h-screen">
+      <body className="${bodyClass}">
         {children}
       </body>
     </html>
@@ -338,8 +343,23 @@ export default function RecreatedPage() {
 
     const baseHref = blueprint.url.endsWith('/') ? blueprint.url : `${blueprint.url}/`;
 
+    // High-fidelity preservation of target's <html> and <body> attributes (dark mode, classes, dir, data attributes)
+    const htmlAttrsList = Object.entries(blueprint.htmlAttrs || {})
+      .filter(([k]) => !['id'].includes(k.toLowerCase()))
+      .map(([k, v]) => `${k}="${(v || '').replace(/"/g, '&quot;')}"`);
+    if (!blueprint.htmlAttrs?.lang) {
+      htmlAttrsList.unshift('lang="en"');
+    }
+    const htmlAttrsString = htmlAttrsList.join(' ');
+
+    const bodyClassFromAttrs = blueprint.bodyAttrs?.class ? `${blueprint.bodyAttrs.class} ` : '';
+    const bodyAttrsList = Object.entries(blueprint.bodyAttrs || {})
+      .filter(([k]) => !['id', 'class'].includes(k.toLowerCase()))
+      .map(([k, v]) => `${k}="${(v || '').replace(/"/g, '&quot;')}"`);
+    const bodyAttrsString = [`class="${bodyClassFromAttrs}antialiased min-h-screen"`, ...bodyAttrsList].join(' ');
+
     const previewHtml = `<!DOCTYPE html>
-<html lang="en">
+<html ${htmlAttrsString}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -347,20 +367,68 @@ export default function RecreatedPage() {
   <title>${blueprint.title.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</title>
   <meta name="description" content="${blueprint.description.replace(/</g, "&lt;").replace(/>/g, "&gt;")}">
   <script>
-    // CloneForge Anti-Crash, Anti-Wipe & Framebusting Armor
+    // CloneForge Anti-Crash, Storage Shim & Error Armor
+    // 1. In-memory Storage Polyfill for sandboxed iframe environments (prevents SecurityError crashes)
+    try {
+      var _memStore = {};
+      var _createStorageShim = function() {
+        return {
+          getItem: function(k) { return _memStore[k] || null; },
+          setItem: function(k, v) { _memStore[k] = String(v); },
+          removeItem: function(k) { delete _memStore[k]; },
+          clear: function() { _memStore = {}; },
+          key: function(i) { return Object.keys(_memStore)[i] || null; },
+          get length() { return Object.keys(_memStore).length; }
+        };
+      };
+      try {
+        window.localStorage.getItem('__cf_test__');
+      } catch(e) {
+        Object.defineProperty(window, 'localStorage', { value: _createStorageShim(), configurable: true });
+      }
+      try {
+        window.sessionStorage.getItem('__cf_test__');
+      } catch(e) {
+        Object.defineProperty(window, 'sessionStorage', { value: _createStorageShim(), configurable: true });
+      }
+    } catch(e) {}
+
+    // 2. Safe top / parent window spoofing
     try {
       Object.defineProperty(window, 'top', { get: function() { return window.self; }, set: function() {} });
       Object.defineProperty(window, 'parent', { get: function() { return window.self; }, set: function() {} });
     } catch(e) {}
 
-    // Neutralize location navigation so rogue scripts or failed bot checks cannot wipe/crash the iframe
+    // 3. Neutralize location navigation so rogue scripts or failed bot checks cannot wipe/crash the iframe
     try {
       window.location.reload = function() { console.warn('[CloneForge] Neutralized location.reload()'); };
       window.location.replace = function(u) { console.warn('[CloneForge] Neutralized location.replace():', u); };
       window.location.assign = function(u) { console.warn('[CloneForge] Neutralized location.assign():', u); };
     } catch(e) {}
 
-    // Prevent async document.open / document.write from wiping the document to 26 characters
+    // 4. Resilient Network Mock for framework sync / heartbeats / telemetry (prevents Livewire/Next.js hydration crash)
+    try {
+      var _origFetch = window.fetch;
+      if (_origFetch) {
+        window.fetch = function(input, init) {
+          try {
+            var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+            if (/livewire|csrf|_next\/data|analytics|beacon|telemetry|track/i.test(url)) {
+              return Promise.resolve(new Response(JSON.stringify({ ok: true, success: true }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' }
+              }));
+            }
+          } catch(err) {}
+          return _origFetch.apply(this, arguments).catch(function(err) {
+            console.warn('[CloneForge] Suppressed fetch error:', err);
+            return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          });
+        };
+      }
+    } catch(e) {}
+
+    // 5. Prevent async document.open / document.write from wiping the document to 26 characters
     try {
       var _origDocOpen = document.open;
       var _origDocWrite = document.write;
@@ -391,14 +459,14 @@ export default function RecreatedPage() {
       };
     } catch(e) {}
 
+    // 6. Suppress cross-origin / third-party script crashes so visual DOM is never blanked
     window.addEventListener('error', function(e) {
-      // Suppress cross-origin / third-party script crashes so visual DOM is never blanked
       e.stopImmediatePropagation();
       return true;
-    });
+    }, { capture: true });
     window.addEventListener('unhandledrejection', function(e) {
       e.stopImmediatePropagation();
-    });
+    }, { capture: true });
   </script>
   ${headLinkTagsForPreview}
   <style>
@@ -415,7 +483,7 @@ export default function RecreatedPage() {
   ${headScriptTagsForPreview}
   ${inlineHeadScriptTagsForPreview}
 </head>
-<body class="antialiased min-h-screen">
+<body ${bodyAttrsString}>
   ${blueprint.bodyHtml || ""}
 
   <!-- CloneForge Single-Page Scope Notice Modal -->
