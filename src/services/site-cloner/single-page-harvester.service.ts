@@ -462,9 +462,9 @@ export class SinglePageHarvesterService {
     const inlineHeadScripts: string[] = [];
     const inlineBodyScripts: string[] = [];
     const trackerPattern =
-      /google-analytics|googletagmanager|googlesyndication|adsense|pagead|doubleclick|connect\.facebook\.net|clarity\.ms|hotjar|segment\.io|heapanalytics|datadoghq|sentry\.io|gtag|dataLayer|beacon|cdn-cgi|zaraz|challenge-platform|__CF\$cv\$params|_cf_chl_opt|llvpn|popads|propellerads|adsterra|monetag|adnxs|adservice|adserver|adroll|outbrain|taboola|criteo|yandex|metrika|histats/i;
+      /google-analytics|googletagmanager|googlesyndication|adsense|pagead|doubleclick|connect\.facebook\.net|clarity\.ms|hotjar|segment\.io|heapanalytics|datadoghq|sentry\.io|gtag|dataLayer|beacon|cdn-cgi|zaraz|challenge-platform|__CF\$cv\$params|_cf_chl_opt|llvpn|popads|propellerads|adsterra|monetag|adnxs|adservice|adserver|adroll|outbrain|taboola|criteo|yandex|metrika|histats|clevertap|mixpanel|redditstatic|akamai|sensor|dWyJ8q/i;
     const spaFrameworkChunkPattern =
-      /_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/[a-zA-Z0-9_-]+\.js|static\/js\/[a-zA-Z0-9_-]+\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com/i;
+      /_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|vendor\.|nes-nike/i;
 
     // Detect domain-lock, anti-mirror, or framebusting scripts that attempt to blank out or navigate away
     const isDomainLockOrFramebuster = (code: string) => {
@@ -533,7 +533,11 @@ export class SinglePageHarvesterService {
           code.includes("window.livewire") ||
           code.includes("livewire:load") ||
           code.includes("window.Turbo") ||
-          code.includes("Alpine.start");
+          code.includes("Alpine.start") ||
+          code.includes("ReactDOM") ||
+          code.includes("hydrateRoot") ||
+          code.includes(".hydrate(") ||
+          code.includes("createRoot");
         if (
           code &&
           !trackerPattern.test(code) &&

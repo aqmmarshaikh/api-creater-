@@ -315,7 +315,7 @@ export default function RecreatedPage() {
 
     // Head scripts vs Body scripts for 100% preservation of execution timing & syntax
     const isExcludedFrameworkBundle = (src: string) => {
-      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|assets\/[a-zA-Z0-9_-]+\.js|static\/js\/[a-zA-Z0-9_-]+\.js/i.test(src);
+      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|vendor\.|nes-nike|google-analytics|googletagmanager|adsense|doubleclick|clarity\.ms|hotjar|segment\.io|sentry\.io|beacon|clevertap|mixpanel|redditstatic|akamai|sensor|dWyJ8q/i.test(src);
     };
     const headScripts = (blueprint.headScripts && blueprint.headScripts.length > 0
       ? blueprint.headScripts
@@ -333,6 +333,7 @@ export default function RecreatedPage() {
       .join("\n  ");
 
     const inlineHeadScriptTagsForPreview = (blueprint.inlineHeadScripts || [])
+      .filter((code) => !code.includes("ReactDOM") && !code.includes("hydrateRoot") && !code.includes("mixpanel"))
       .map((code) => `<script>\ntry {\n${code.replace(/<\/script/gi, '<\\/script')}\n} catch(e) {}\n</script>`)
       .join("\n  ");
 
@@ -341,6 +342,7 @@ export default function RecreatedPage() {
         ? blueprint.inlineBodyScripts
         : (blueprint.inlineHeadScripts && blueprint.inlineHeadScripts.length > 0 ? [] : (blueprint.inlineScripts || []))
     )
+      .filter((code) => !code.includes("ReactDOM") && !code.includes("hydrateRoot") && !code.includes("mixpanel"))
       .map((code) => `<script>\ntry {\n${code.replace(/<\/script/gi, '<\\/script')}\n} catch(e) {}\n</script>`)
       .join("\n  ");
 
@@ -394,6 +396,27 @@ export default function RecreatedPage() {
       } catch(e) {
         Object.defineProperty(window, 'sessionStorage', { value: _createStorageShim(), configurable: true });
       }
+    } catch(e) {}
+
+    // 1.1 In-memory Cookie Polyfill for sandboxed iframe environments (prevents SecurityError crashes)
+    try {
+      var _cfCookie = '';
+      Object.defineProperty(document, 'cookie', {
+        get: function() { return _cfCookie; },
+        set: function(v) { _cfCookie = String(v); },
+        configurable: true
+      });
+    } catch(e) {}
+
+    // 1.2 Neutralize stray React Hydration from wiping the pre-rendered DOM
+    try {
+      var _dummyRoot = { render: function() {}, unmount: function() {} };
+      window.ReactDOM = {
+        hydrate: function() { return null; },
+        hydrateRoot: function() { return _dummyRoot; },
+        render: function() { return null; },
+        createRoot: function() { return _dummyRoot; }
+      };
     } catch(e) {}
 
     // 2. Safe top / parent window spoofing
