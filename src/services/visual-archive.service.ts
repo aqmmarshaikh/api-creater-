@@ -32,6 +32,39 @@ async function getChromiumBrowser(): Promise<Browser | null> {
   }
   try {
     const playwright = await import("playwright");
+
+    const isServerlessLinux =
+      (process.env.VERCEL ||
+        process.env.AWS_LAMBDA_FUNCTION_NAME ||
+        process.env.LAMBDA_TASK_ROOT ||
+        process.platform === "linux") &&
+      process.platform !== "win32" &&
+      process.platform !== "darwin";
+
+    if (isServerlessLinux) {
+      try {
+        const chromium = (await import("@sparticuz/chromium")).default;
+        chromium.setGraphicsMode = false;
+        const executablePath = await chromium.executablePath();
+        sharedBrowser = await playwright.chromium.launch({
+          args: [
+            ...chromium.args,
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+            "--hide-scrollbars",
+            "--mute-audio",
+          ],
+          executablePath,
+          headless: true,
+        });
+        return sharedBrowser;
+      } catch (e: any) {
+        console.warn("[VisualArchiveService] Sparticuz launch note:", e?.message);
+      }
+    }
+
     sharedBrowser = await playwright.chromium.launch({
       headless: true,
       args: [

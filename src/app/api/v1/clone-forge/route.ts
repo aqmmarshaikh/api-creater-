@@ -6,6 +6,9 @@ import { GeneratedCodebase } from "@/types/site-cloner";
 import { AdminDataService } from "@/services/admin-data.service";
 import { getAdminAuth } from "@/lib/firebase/admin";
 
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
 // Global cache for generated codebases (persistent across HMR with 24-hour expiration)
 const globalStore = (globalThis as any).__codebaseCache || new Map<string, { codebase: GeneratedCodebase; expiresAt: number }>();
 (globalThis as any).__codebaseCache = globalStore;

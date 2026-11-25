@@ -109,6 +109,54 @@ export class BrowserRendererService {
     this.isLaunching = true;
     try {
       const playwright = await import("playwright");
+
+      // 1. Remote WebSocket Browser Endpoint (e.g., Browserless / BrightData / Playwright WS endpoint)
+      const wsEndpoint =
+        process.env.PLAYWRIGHT_WS_ENDPOINT ||
+        process.env.BROWSERLESS_URL ||
+        process.env.CHROME_WS_URL;
+      if (wsEndpoint) {
+        try {
+          this.browserInstance = await playwright.chromium.connect(wsEndpoint);
+          return this.browserInstance;
+        } catch (wsErr: any) {
+          console.warn(`[BrowserRenderer] Remote browser connect failed: ${wsErr?.message}. Falling back.`);
+        }
+      }
+
+      // 2. Serverless Linux Environment (Vercel Lambda / AWS Lambda) using @sparticuz/chromium
+      const isServerlessLinux =
+        (process.env.VERCEL ||
+          process.env.AWS_LAMBDA_FUNCTION_NAME ||
+          process.env.LAMBDA_TASK_ROOT ||
+          process.platform === "linux") &&
+        process.platform !== "win32" &&
+        process.platform !== "darwin";
+
+      if (isServerlessLinux) {
+        try {
+          const chromium = (await import("@sparticuz/chromium")).default;
+          chromium.setGraphicsMode = false;
+          const executablePath = await chromium.executablePath();
+          this.browserInstance = await playwright.chromium.launch({
+            args: [
+              ...chromium.args,
+              "--no-sandbox",
+              "--disable-setuid-sandbox",
+              "--disable-dev-shm-usage",
+              "--disable-gpu",
+              "--disable-blink-features=AutomationControlled",
+            ],
+            executablePath,
+            headless: true,
+          });
+          return this.browserInstance;
+        } catch (serverlessErr: any) {
+          console.warn(`[BrowserRenderer] Sparticuz Chromium launch note: ${serverlessErr?.message}. Trying standard launch.`);
+        }
+      }
+
+      // 3. Local Development (Windows / macOS / Standard Desktop Chromium)
       this.browserInstance = await playwright.chromium.launch({
         headless: true,
         args: [
