@@ -464,7 +464,7 @@ export class SinglePageHarvesterService {
     const trackerPattern =
       /google-analytics|googletagmanager|googlesyndication|adsense|pagead|doubleclick|connect\.facebook\.net|clarity\.ms|hotjar|segment\.io|heapanalytics|datadoghq|sentry\.io|gtag|dataLayer|beacon|cdn-cgi|zaraz|challenge-platform|__CF\$cv\$params|_cf_chl_opt|llvpn|popads|propellerads|adsterra|monetag|adnxs|adservice|adserver|adroll|outbrain|taboola|criteo|yandex|metrika|histats/i;
     const spaFrameworkChunkPattern =
-      /_next\/static\/chunks\/|_nuxt\/|runtime\.[a-z0-9]+\.js|polyfills\.[a-z0-9]+\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/app-[a-zA-Z0-9_-]+\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com/i;
+      /_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/[a-zA-Z0-9_-]+\.js|static\/js\/[a-zA-Z0-9_-]+\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com/i;
 
     // Detect domain-lock, anti-mirror, or framebusting scripts that attempt to blank out or navigate away
     const isDomainLockOrFramebuster = (code: string) => {
@@ -501,8 +501,8 @@ export class SinglePageHarvesterService {
 
     $("script").each((_, el) => {
       const type = ($(el).attr("type") || "").toLowerCase().trim();
-      // Skip JSON-LD, structured schema data, and templates from being executed as scripts
-      if (type && type !== "text/javascript" && type !== "application/javascript" && type !== "module") {
+      // Skip JSON-LD, structured schema data, templates, and ES modules (which trigger "Cannot use import statement outside a module" and are SPA framework bundles)
+      if (type && type !== "text/javascript" && type !== "application/javascript") {
         return;
       }
 

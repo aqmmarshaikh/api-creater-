@@ -315,7 +315,7 @@ export default function RecreatedPage() {
 
     // Head scripts vs Body scripts for 100% preservation of execution timing & syntax
     const isExcludedFrameworkBundle = (src: string) => {
-      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/chunks\/|_nuxt\/|runtime\.[a-z0-9]+\.js/i.test(src);
+      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|assets\/[a-zA-Z0-9_-]+\.js|static\/js\/[a-zA-Z0-9_-]+\.js/i.test(src);
     };
     const headScripts = (blueprint.headScripts && blueprint.headScripts.length > 0
       ? blueprint.headScripts
