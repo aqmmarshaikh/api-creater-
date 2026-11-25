@@ -315,7 +315,7 @@ export default function RecreatedPage() {
 
     // Head scripts vs Body scripts for 100% preservation of execution timing & syntax
     const isExcludedFrameworkBundle = (src: string) => {
-      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|vendor\.|nes-nike|google-analytics|googletagmanager|adsense|doubleclick|clarity\.ms|hotjar|segment\.io|sentry\.io|beacon|clevertap|mixpanel|redditstatic|akamai|sensor|dWyJ8q/i.test(src);
+      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|dist\/.*\.js|build\/.*\.js|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|main(\.[a-z0-9_-]+)?\.js|app(\.[a-z0-9_-]+)?\.js|index(\.[a-z0-9_-]+)?\.js|vendor\.|nes-nike|google-analytics|googletagmanager|adsense|doubleclick|clarity\.ms|hotjar|segment\.io|sentry\.io|beacon|clevertap|mixpanel|redditstatic|akamai|sensor|dWyJ8q/i.test(src);
     };
     const headScripts = (blueprint.headScripts && blueprint.headScripts.length > 0
       ? blueprint.headScripts
@@ -500,6 +500,17 @@ export default function RecreatedPage() {
       visibility: visible !important;
       height: 100% !important;
       min-height: 100% !important;
+    }
+    /* Preloader & Splash Screen Neutralizer (eliminates stuck white loading overlays) */
+    #preloader, .preloader, #loader, .loader, #loading, .loading-overlay, .spinner-wrapper,
+    [class*='preloader'], [id*='preloader'],
+    [class*='loading-screen'], [id*='loading-screen'],
+    [class*='splash-screen'], [id*='splash-screen'],
+    [class*='page-loader'], [id*='page-loader'] {
+      display: none !important;
+      visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
     ${inlinedStylesForPreview}
   </style>

@@ -296,37 +296,91 @@ export class BrowserRendererService {
         }
       });
 
-      // 3. Navigation with full 'load' wait, falling back to 'domcontentloaded' if load times out
+      // 3. Navigation: Navigate with DOMContentLoaded first, then allow full window load
       let response = null;
       try {
         response = await page.goto(url, {
-          waitUntil: "load",
-          timeout: Math.min(timeoutMs, 20000),
-        });
-      } catch {
-        // If slow third-party analytics delay full window load, proceed with domcontentloaded
-        response = await page.goto(url, {
           waitUntil: "domcontentloaded",
-          timeout: 10000,
-        }).catch(() => null);
+          timeout: Math.min(timeoutMs, 25000),
+        });
+      } catch (err: any) {
+        console.warn(`[BrowserRenderer] Initial navigation note: ${err?.message}`);
       }
+
+      // Wait for window 'load' event if possible (up to 12s) without reloading the page
+      await page.waitForLoadState("load", { timeout: 12000 }).catch(() => {});
 
       const statusCode = response ? response.status() : 200;
 
-      // 4. Active Framework Hydration & Component Mount Detection
-      // Wait until SPA root (#root, #app, #__next, app-root, or main) has rendered components
+      // 4. True Visual Render & Hydration Detection
+      // Wait until real visible UI elements have positive dimensions (eliminates 0.1s white flash / preloader phase)
       await page
         .waitForFunction(() => {
-          const root = document.querySelector("#root, #app, #__next, app-root, main, [role='main']");
-          if (root && root.children.length > 0 && root.innerHTML.trim().length > 50) return true;
-          const bodyText = document.body ? document.body.innerText.trim() : "";
-          return bodyText.length > 120;
-        }, { timeout: 8000 })
+          if (!document.body) return false;
+          const bodyStyle = window.getComputedStyle(document.body);
+          if (bodyStyle.display === "none" || bodyStyle.visibility === "hidden" || parseFloat(bodyStyle.opacity) === 0) {
+            return false;
+          }
+
+          // Check for visible rendered elements with positive dimensions
+          const visibleElements = document.querySelectorAll(
+            "h1, h2, h3, h4, p, a, button, img, svg, nav, header, main, section, [role='main'], form, input"
+          );
+          let renderedCount = 0;
+          for (let i = 0; i < visibleElements.length; i++) {
+            const rect = visibleElements[i].getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              renderedCount++;
+              if (renderedCount >= 3) break;
+            }
+          }
+
+          if (renderedCount >= 3) return true;
+          const visibleText = (document.body.innerText || "").trim();
+          return visibleText.length > 200;
+        }, { timeout: 15000 })
         .catch(() => {});
 
       // 4.1 Short network idle wait to allow dynamic API responses and lazy chunks to resolve
       await page
         .waitForLoadState("networkidle", { timeout: 4000 })
+        .catch(() => {});
+
+      // 4.2 Neutralize / Remove any full-page preloader or splash screen overlays covering the rendered content
+      await page
+        .evaluate(() => {
+          const preloaderSelectors = [
+            "#preloader", ".preloader", "#loader", ".loader",
+            "#loading", ".loading-overlay", ".spinner-wrapper",
+            "[class*='preloader']", "[id*='preloader']",
+            "[class*='loading-screen']", "[id*='loading-screen']",
+            "[class*='splash-screen']", "[id*='splash-screen']",
+            "[class*='page-loader']", "[id*='page-loader']"
+          ];
+          preloaderSelectors.forEach((sel) => {
+            try {
+              document.querySelectorAll(sel).forEach((el) => {
+                const rect = el.getBoundingClientRect();
+                if (rect.width >= window.innerWidth * 0.7 && rect.height >= window.innerHeight * 0.7) {
+                  (el as HTMLElement).style.display = "none";
+                  el.remove();
+                }
+              });
+            } catch {}
+          });
+
+          // Ensure document body & root are 100% visible and full height
+          if (document.body) {
+            document.body.style.opacity = "1";
+            document.body.style.visibility = "visible";
+            document.body.style.display = "block";
+          }
+          if (document.documentElement) {
+            document.documentElement.style.opacity = "1";
+            document.documentElement.style.visibility = "visible";
+            document.documentElement.style.display = "block";
+          }
+        })
         .catch(() => {});
 
       // 5. Human Emulation: Auto-scroll to trigger lazy loading, images, videos, and infinite scroll
@@ -393,7 +447,7 @@ export class BrowserRendererService {
           .catch(() => {});
 
         // Post-scroll settling pause (allows dynamic UI re-renders, layout shifts, animations)
-        await page.waitForTimeout(800);
+        await page.waitForTimeout(1500);
       }
 
       // 6. Safe Expandable Content: Open <details> tags (FAQs / Accordions)

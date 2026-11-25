@@ -75,7 +75,7 @@ export class SinglePageHarvesterService {
     let browserStylesheets: string[] = [];
     try {
       const browserRes = await BrowserRendererService.renderPage(cleanUrl, {
-        timeoutMs: 25000,
+        timeoutMs: 45000,
         autoScroll: true,
         scrollDepthPx: 7500,
         deepImageHydration: true,
@@ -464,7 +464,7 @@ export class SinglePageHarvesterService {
     const trackerPattern =
       /google-analytics|googletagmanager|googlesyndication|adsense|pagead|doubleclick|connect\.facebook\.net|clarity\.ms|hotjar|segment\.io|heapanalytics|datadoghq|sentry\.io|gtag|dataLayer|beacon|cdn-cgi|zaraz|challenge-platform|__CF\$cv\$params|_cf_chl_opt|llvpn|popads|propellerads|adsterra|monetag|adnxs|adservice|adserver|adroll|outbrain|taboola|criteo|yandex|metrika|histats|clevertap|mixpanel|redditstatic|akamai|sensor|dWyJ8q/i;
     const spaFrameworkChunkPattern =
-      /_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|vendor\.|nes-nike/i;
+      /_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|dist\/.*\.js|build\/.*\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|main(\.[a-z0-9_-]+)?\.js|app(\.[a-z0-9_-]+)?\.js|index(\.[a-z0-9_-]+)?\.js|vendor\.|nes-nike/i;
 
     // Detect domain-lock, anti-mirror, or framebusting scripts that attempt to blank out or navigate away
     const isDomainLockOrFramebuster = (code: string) => {
