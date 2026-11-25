@@ -24,6 +24,18 @@ export default function StandaloneLocalhostPreview() {
   const [iframeKey, setIframeKey] = useState(0);
   const [toolbarCollapsed, setToolbarCollapsed] = useState(false);
   const [iframeLoading, setIframeLoading] = useState(true);
+  const [cachedHtml, setCachedHtml] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && id) {
+      try {
+        const stored = sessionStorage.getItem(`cloneforge_preview_${id}`) || localStorage.getItem(`cloneforge_preview_${id}`);
+        if (stored) {
+          setCachedHtml(stored);
+        }
+      } catch (e) {}
+    }
+  }, [id]);
 
   if (!id) {
     return (
@@ -205,6 +217,7 @@ export default function StandaloneLocalhostPreview() {
         >
           <iframe
             key={iframeKey}
+            srcDoc={cachedHtml || undefined}
             src={previewSrc}
             title="Localhost 3000 Preview Sandbox"
             className="w-full h-full border-0"

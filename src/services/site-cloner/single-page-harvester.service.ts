@@ -15,6 +15,19 @@ import {
   SinglePageDesignTokens,
 } from "@/types/site-cloner";
 
+const BROWSER_NAVIGATION_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+  Accept:
+    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+  "Accept-Language": "en-US,en;q=0.9",
+  "Sec-Fetch-Dest": "document",
+  "Sec-Fetch-Mode": "navigate",
+  "Sec-Fetch-Site": "none",
+  "Sec-Fetch-User": "?1",
+  "Upgrade-Insecure-Requests": "1",
+};
+
 export class SinglePageHarvesterService {
   /**
    * Harvests ONLY the specified single URL with deep reverse engineering.
@@ -50,11 +63,7 @@ export class SinglePageHarvesterService {
     // Quick parallel fetch to capture the original raw HTML structure (used for dynamic engine detection)
     try {
       const rawRes = await fetch(cleanUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        },
+        headers: BROWSER_NAVIGATION_HEADERS,
         redirect: "follow",
         signal: AbortSignal.timeout(6000),
       });
@@ -101,12 +110,7 @@ export class SinglePageHarvesterService {
     if (!html || html.trim().length === 0) {
       try {
         const response = await fetch(cleanUrl, {
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.9",
-          },
+          headers: BROWSER_NAVIGATION_HEADERS,
           redirect: "follow",
           signal: AbortSignal.timeout(15000),
         });
@@ -117,19 +121,28 @@ export class SinglePageHarvesterService {
         // Check fallback response for anti-bot blocking
         const lowerHtml = (html || "").toLowerCase().slice(0, 15000);
         if (
-          statusCode === 403 ||
-          statusCode === 401 ||
-          statusCode === 429 ||
+          statusCode >= 400 ||
+          lowerHtml.includes("<title>error</title>") ||
           lowerHtml.includes("cf-browser-verification") ||
           lowerHtml.includes("challenge-running") ||
           lowerHtml.includes("access denied") ||
           lowerHtml.includes("pardon our interruption")
         ) {
-          const secError: any = new Error(
-            "Target website is protected by active anti-bot security (WAF / Access Denied). Automated code extraction was safely halted to ensure code integrity."
-          );
-          secError.isSecurityBlocked = true;
-          throw secError;
+          if (
+            statusCode === 403 ||
+            statusCode === 401 ||
+            statusCode === 429 ||
+            lowerHtml.includes("cf-browser-verification") ||
+            lowerHtml.includes("access denied")
+          ) {
+            const secError: any = new Error(
+              "Target website is protected by active anti-bot security (WAF / Access Denied). Automated code extraction was safely halted to ensure code integrity."
+            );
+            secError.isSecurityBlocked = true;
+            throw secError;
+          }
+          // Do not treat error HTML pages as valid harvest output
+          html = "";
         }
       } catch (fetchErr: any) {
         if (fetchErr?.isSecurityBlocked) throw fetchErr;
@@ -451,7 +464,7 @@ export class SinglePageHarvesterService {
     const trackerPattern =
       /google-analytics|googletagmanager|googlesyndication|adsense|pagead|doubleclick|connect\.facebook\.net|clarity\.ms|hotjar|segment\.io|heapanalytics|datadoghq|sentry\.io|gtag|dataLayer|beacon|cdn-cgi|zaraz|challenge-platform|__CF\$cv\$params|_cf_chl_opt|llvpn|popads|propellerads|adsterra|monetag|adnxs|adservice|adserver|adroll|outbrain|taboola|criteo|yandex|metrika|histats/i;
     const spaFrameworkChunkPattern =
-      /_next\/static\/chunks\/|_nuxt\/|runtime\.[a-z0-9]+\.js|polyfills\.[a-z0-9]+\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/app-[a-zA-Z0-9_-]+\.js/i;
+      /_next\/static\/chunks\/|_nuxt\/|runtime\.[a-z0-9]+\.js|polyfills\.[a-z0-9]+\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/app-[a-zA-Z0-9_-]+\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com/i;
 
     // Detect domain-lock, anti-mirror, or framebusting scripts that attempt to blank out or navigate away
     const isDomainLockOrFramebuster = (code: string) => {

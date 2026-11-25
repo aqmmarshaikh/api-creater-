@@ -114,6 +114,12 @@ export default function CloneForgePage() {
       }
 
       setCodebase(data.codebase);
+      try {
+        if (typeof window !== "undefined" && window.sessionStorage) {
+          sessionStorage.setItem(`cloneforge_preview_${data.codebase.id}`, data.codebase.previewHtml);
+          sessionStorage.setItem("cloneforge_last_preview_id", data.codebase.id);
+        }
+      } catch (e) {}
       setSelectedFile("src/app/page.tsx");
       setActiveTab("preview");
     } catch (err: any) {

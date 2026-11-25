@@ -314,12 +314,15 @@ export default function RecreatedPage() {
       .join("\n  ");
 
     // Head scripts vs Body scripts for 100% preservation of execution timing & syntax
-    const headScripts = blueprint.headScripts && blueprint.headScripts.length > 0
+    const isExcludedFrameworkBundle = (src: string) => {
+      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/chunks\/|_nuxt\/|runtime\.[a-z0-9]+\.js/i.test(src);
+    };
+    const headScripts = (blueprint.headScripts && blueprint.headScripts.length > 0
       ? blueprint.headScripts
-      : [];
-    const bodyScripts = blueprint.bodyScripts && blueprint.bodyScripts.length > 0
+      : []).filter((s) => !isExcludedFrameworkBundle(s));
+    const bodyScripts = (blueprint.bodyScripts && blueprint.bodyScripts.length > 0
       ? blueprint.bodyScripts
-      : (headScripts.length === 0 ? (blueprint.clientScripts || []) : []);
+      : (headScripts.length === 0 ? (blueprint.clientScripts || []) : [])).filter((s) => !isExcludedFrameworkBundle(s));
 
     const headScriptTagsForPreview = headScripts
       .map((src) => `<script src="${src}"></script>`)
@@ -413,7 +416,16 @@ export default function RecreatedPage() {
         window.fetch = function(input, init) {
           try {
             var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-            if (/livewire|csrf|_next\/data|analytics|beacon|telemetry|track/i.test(url)) {
+            var lowerUrl = (url || '').toLowerCase();
+            if (
+              lowerUrl.indexOf('livewire') !== -1 ||
+              lowerUrl.indexOf('csrf') !== -1 ||
+              lowerUrl.indexOf('_next/data') !== -1 ||
+              lowerUrl.indexOf('analytics') !== -1 ||
+              lowerUrl.indexOf('beacon') !== -1 ||
+              lowerUrl.indexOf('telemetry') !== -1 ||
+              lowerUrl.indexOf('track') !== -1
+            ) {
               return Promise.resolve(new Response(JSON.stringify({ ok: true, success: true }), {
                 status: 200,
                 headers: { 'Content-Type': 'application/json' }

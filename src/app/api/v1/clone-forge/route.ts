@@ -128,6 +128,18 @@ export async function GET(req: NextRequest) {
     }
 
     if (!cached) {
+      if (action === "preview") {
+        return new NextResponse(
+          `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Preview Session Expired</title><style>body{background:#090d16;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;padding:20px;box-sizing:border-box;text-align:center}.card{max-width:440px;background:#0f172a;border:1px solid #334155;border-radius:16px;padding:32px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.5)}h2{margin:0 0 8px;font-size:18px;color:#f8fafc}p{margin:0 0 20px;font-size:13px;color:#94a3b8;line-height:1.5}a{display:inline-block;padding:10px 20px;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none;font-size:13px;font-weight:600}</style></head><body><div class="card"><div style="font-size:32px;margin-bottom:12px">🔄</div><h2>Preview Session Expired</h2><p>This preview session is no longer active in server memory. Please return to CloneForge Studio and click "Recreate Page" or "Re-crawl" to generate a fresh preview.</p><a href="/dashboard/clone-forge">Return to CloneForge Studio</a></div></body></html>`,
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "text/html; charset=utf-8",
+              "Cache-Control": "no-cache",
+            },
+          }
+        );
+      }
       return NextResponse.json(
         { success: false, error: "Project not found or session expired. Please regenerate." },
         { status: 404 }
