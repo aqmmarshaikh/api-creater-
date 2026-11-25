@@ -248,20 +248,40 @@ export class BrowserRendererService {
         }
       });
 
-      // 3. Navigation with DOM Content Loaded
-      const response = await page.goto(url, {
-        waitUntil: "domcontentloaded",
-        timeout: timeoutMs,
-      });
+      // 3. Navigation with full 'load' wait, falling back to 'domcontentloaded' if load times out
+      let response = null;
+      try {
+        response = await page.goto(url, {
+          waitUntil: "load",
+          timeout: Math.min(timeoutMs, 20000),
+        });
+      } catch {
+        // If slow third-party analytics delay full window load, proceed with domcontentloaded
+        response = await page.goto(url, {
+          waitUntil: "domcontentloaded",
+          timeout: 10000,
+        }).catch(() => null);
+      }
 
       const statusCode = response ? response.status() : 200;
 
-      // 4. Short hydration wait for client-side frameworks (up to 2500ms max)
+      // 4. Active Framework Hydration & Component Mount Detection
+      // Wait until SPA root (#root, #app, #__next, app-root, or main) has rendered components
       await page
-        .waitForLoadState("networkidle", { timeout: 3000 })
+        .waitForFunction(() => {
+          const root = document.querySelector("#root, #app, #__next, app-root, main, [role='main']");
+          if (root && root.children.length > 0 && root.innerHTML.trim().length > 50) return true;
+          const bodyText = document.body ? document.body.innerText.trim() : "";
+          return bodyText.length > 120;
+        }, { timeout: 8000 })
         .catch(() => {});
 
-      // 5. Human Emulation: Auto-scroll to trigger lazy loading and infinite scroll
+      // 4.1 Short network idle wait to allow dynamic API responses and lazy chunks to resolve
+      await page
+        .waitForLoadState("networkidle", { timeout: 4000 })
+        .catch(() => {});
+
+      // 5. Human Emulation: Auto-scroll to trigger lazy loading, images, videos, and infinite scroll
       if (options?.autoScroll !== false) {
         const depthLimit = options?.scrollDepthPx || 7000;
         await page
@@ -301,6 +321,31 @@ export class BrowserRendererService {
             });
           }, depthLimit)
           .catch(() => {});
+
+        // Scroll back to top, trigger IntersectionObservers, and wait for visible media
+        await page
+          .evaluate(async () => {
+            window.dispatchEvent(new Event("scroll"));
+            window.dispatchEvent(new Event("resize"));
+            window.scrollTo(0, 0);
+
+            // Wait for visible images to load so dimensions and src are populated
+            const imgs = Array.from(document.querySelectorAll("img"));
+            await Promise.all(
+              imgs.slice(0, 25).map((img) => {
+                if (img.complete) return Promise.resolve();
+                return new Promise((r) => {
+                  img.onload = r;
+                  img.onerror = r;
+                  setTimeout(r, 1200);
+                });
+              })
+            );
+          })
+          .catch(() => {});
+
+        // Post-scroll settling pause (allows dynamic UI re-renders, layout shifts, animations)
+        await page.waitForTimeout(800);
       }
 
       // 6. Safe Expandable Content: Open <details> tags (FAQs / Accordions)
