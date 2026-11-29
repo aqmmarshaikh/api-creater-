@@ -154,6 +154,42 @@ export class SinglePageHarvesterService {
       throw new Error(`Unable to fetch HTML content from ${cleanUrl}. The website may be offline or blocking requests.`);
     }
 
+    // 2.1 Resilient Cloud Pre-renderer Fallback for Unhydrated SPAs (Vite, React, Next.js shells on Serverless / Vercel)
+    const checkIsUnhydratedSpa = (contentHtml: string) => {
+      try {
+        const test$ = cheerio.load(contentHtml);
+        const bodyText = test$("body").text().trim();
+        const hasSpaRoot = test$("#root, #app, #__next, app-root, [id*='root'], [id*='app']").length > 0;
+        const rootContent = test$("#root, #app, #__next, app-root").html()?.trim() || "";
+        return hasSpaRoot && (bodyText.length < 150 || rootContent.length < 50);
+      } catch {
+        return false;
+      }
+    };
+
+    if (html && checkIsUnhydratedSpa(html)) {
+      try {
+        console.log(`[SinglePageHarvester] Unhydrated SPA shell detected for ${cleanUrl}. Invoking Cloud Pre-renderer...`);
+        const prerenderApi = `https://api.microlink.io/?url=${encodeURIComponent(cleanUrl)}&prerender=true&data.html.selector=body&data.html.type=html`;
+        const cloudRes = await fetch(prerenderApi, {
+          signal: AbortSignal.timeout(18000),
+        });
+        if (cloudRes.ok) {
+          const cloudData = await cloudRes.json();
+          const renderedBody = cloudData?.data?.html;
+          if (renderedBody && renderedBody.length > 200) {
+            const base$ = cheerio.load(html);
+            base$("body").html(renderedBody);
+            html = base$.html();
+            browserHydrated = true;
+            console.log(`[SinglePageHarvester] Cloud Pre-renderer successfully hydrated ${cleanUrl} (${renderedBody.length} bytes rendered DOM).`);
+          }
+        }
+      } catch (cloudErr: any) {
+        console.warn(`[SinglePageHarvester] Cloud Pre-renderer fallback note: ${cloudErr?.message}`);
+      }
+    }
+
     // 3. Deep Cheerio parsing & URL normalization to Absolute
     const $ = cheerio.load(html);
 

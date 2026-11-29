@@ -138,7 +138,8 @@ export class BrowserRendererService {
           const chromium = (await import("@sparticuz/chromium")).default;
           chromium.setGraphicsMode = false;
           const executablePath = await chromium.executablePath();
-          this.browserInstance = await playwright.chromium.launch({
+          const { chromium: coreChromium } = await import("playwright-core");
+          this.browserInstance = await coreChromium.launch({
             args: [
               ...chromium.args,
               "--no-sandbox",
