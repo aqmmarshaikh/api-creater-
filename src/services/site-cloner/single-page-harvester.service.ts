@@ -154,7 +154,7 @@ export class SinglePageHarvesterService {
       throw new Error(`Unable to fetch HTML content from ${cleanUrl}. The website may be offline or blocking requests.`);
     }
 
-    // 2.1 Resilient Cloud Pre-renderer Fallback for Unhydrated SPAs (Vite, React, Next.js shells on Serverless / Vercel)
+    // 2.1 Resilient Cloud Pre-renderer: Deeply hydrate full page with scroll, lazy images & dynamic sections when running on Serverless / Vercel
     const checkIsUnhydratedSpa = (contentHtml: string) => {
       try {
         const test$ = cheerio.load(contentHtml);
@@ -167,26 +167,24 @@ export class SinglePageHarvesterService {
       }
     };
 
-    if (html && checkIsUnhydratedSpa(html)) {
+    if (!browserHydrated || checkIsUnhydratedSpa(html)) {
       try {
-        console.log(`[SinglePageHarvester] Unhydrated SPA shell detected for ${cleanUrl}. Invoking Cloud Pre-renderer...`);
-        const prerenderApi = `https://api.microlink.io/?url=${encodeURIComponent(cleanUrl)}&prerender=true&data.html.selector=body&data.html.type=html`;
+        console.log(`[SinglePageHarvester] Invoking Cloud Pre-renderer with deep scroll & hydration for ${cleanUrl}...`);
+        const prerenderApi = `https://api.microlink.io/?url=${encodeURIComponent(cleanUrl)}&prerender=true&scroll=footer&waitForTimeout=2500&data.html.selector=html&data.html.type=html`;
         const cloudRes = await fetch(prerenderApi, {
-          signal: AbortSignal.timeout(18000),
+          signal: AbortSignal.timeout(20000),
         });
         if (cloudRes.ok) {
           const cloudData = await cloudRes.json();
-          const renderedBody = cloudData?.data?.html;
-          if (renderedBody && renderedBody.length > 200) {
-            const base$ = cheerio.load(html);
-            base$("body").html(renderedBody);
-            html = base$.html();
+          const fullRenderedHtml = cloudData?.data?.html;
+          if (fullRenderedHtml && fullRenderedHtml.length > 500) {
+            html = fullRenderedHtml;
             browserHydrated = true;
-            console.log(`[SinglePageHarvester] Cloud Pre-renderer successfully hydrated ${cleanUrl} (${renderedBody.length} bytes rendered DOM).`);
+            console.log(`[SinglePageHarvester] Cloud Pre-renderer deeply hydrated ${cleanUrl} (${fullRenderedHtml.length} bytes full DOM).`);
           }
         }
       } catch (cloudErr: any) {
-        console.warn(`[SinglePageHarvester] Cloud Pre-renderer fallback note: ${cloudErr?.message}`);
+        console.warn(`[SinglePageHarvester] Cloud Pre-renderer deep hydration note: ${cloudErr?.message}`);
       }
     }
 
@@ -223,12 +221,16 @@ export class SinglePageHarvesterService {
         $(el).attr("data-src") ||
         $(el).attr("data-original") ||
         $(el).attr("data-lazy-src") ||
+        $(el).attr("data-lazy") ||
         $(el).attr("data-hi-res-src") ||
-        $(el).attr("data-fallback-src");
+        $(el).attr("data-fallback-src") ||
+        $(el).attr("data-full") ||
+        $(el).attr("data-image") ||
+        $(el).attr("data-hero-src");
       const srcset = $(el).attr("srcset") || $(el).attr("data-srcset");
 
-      // If src is a placeholder (1x1 blank gif or empty) and dataSrc/srcset exists, promote it
-      if (!src || src.startsWith("data:")) {
+      // If src is a placeholder (1x1 blank gif, data uri, placeholder, or empty) and dataSrc/srcset exists, promote it
+      if (!src || src.startsWith("data:") || src.includes("placeholder") || src.includes("spacer") || src.includes("1x1")) {
         if (dataSrc) {
           src = dataSrc.trim();
         } else if (srcset) {
@@ -256,7 +258,18 @@ export class SinglePageHarvesterService {
       }
 
       // Eager rendering for immediate preview display
-      $(el).removeAttr("loading");
+      $(el).attr("loading", "eager");
+      $(el).removeAttr("decoding");
+    });
+
+    // Normalize data-bg and data-background image attributes
+    $("[data-bg], [data-background]").each((_, el) => {
+      const bg = $(el).attr("data-bg") || $(el).attr("data-background");
+      if (bg && !bg.startsWith("data:")) {
+        const absBg = toAbsolute(bg);
+        const existingStyle = $(el).attr("style") || "";
+        $(el).attr("style", `${existingStyle}; background-image: url('${absBg}') !important; background-size: cover; background-position: center;`);
+      }
     });
 
     // Normalize Videos & Audio
