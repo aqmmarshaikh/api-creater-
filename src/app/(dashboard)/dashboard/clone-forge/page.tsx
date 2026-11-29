@@ -46,6 +46,7 @@ export default function CloneForgePage() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [iframeKey, setIframeKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isZipping, setIsZipping] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -117,6 +118,7 @@ export default function CloneForgePage() {
       try {
         if (typeof window !== "undefined" && window.sessionStorage) {
           sessionStorage.setItem(`cloneforge_preview_${data.codebase.id}`, data.codebase.previewHtml);
+          sessionStorage.setItem(`cloneforge_codebase_${data.codebase.id}`, JSON.stringify(data.codebase));
           sessionStorage.setItem("cloneforge_last_preview_id", data.codebase.id);
         }
       } catch (e) {}
@@ -145,9 +147,54 @@ export default function CloneForgePage() {
     setTimeout(() => setCopiedToken(null), 2000);
   };
 
-  const handleDownloadZip = () => {
+  const handleDownloadZip = async () => {
     if (!codebase) return;
-    window.location.href = `/api/v1/clone-forge?id=${codebase.id}&action=download`;
+    setIsZipping(true);
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = new JSZip();
+
+      // Add all generated files directly from memory
+      for (const [relativePath, content] of Object.entries(codebase.files)) {
+        const cleanPath = relativePath.replace(/^[/\\]+/, "").replace(/\.\.[/\\]/g, "");
+        zip.file(cleanPath, content);
+      }
+
+      // Include any extracted SVG assets into public/assets/
+      if (codebase.blueprint && codebase.blueprint.extractedSvgs) {
+        codebase.blueprint.extractedSvgs.forEach((svg: any, idx: number) => {
+          if (svg.markup) {
+            const safeName = (svg.name || `icon-${idx}`)
+              .toLowerCase()
+              .replace(/[^a-z0-9_-]/g, "-")
+              .slice(0, 40);
+            zip.file(`public/assets/${safeName}.svg`, svg.markup);
+          }
+        });
+      }
+
+      // Generate in-memory blob (instant download, zero serverless roundtrips)
+      const blob = await zip.generateAsync({
+        type: "blob",
+        compression: "DEFLATE",
+        compressionOptions: { level: 6 },
+      });
+
+      const filename = `${(codebase.domain || "website").replace(/[^a-z0-9_-]/gi, "-")}-recreated-nextjs.zip`;
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    } catch (err: any) {
+      console.warn("[CloneForge] Client-side zip failed, falling back to server:", err);
+      window.location.href = `/api/v1/clone-forge?id=${codebase.id}&action=download`;
+    } finally {
+      setIsZipping(false);
+    }
   };
 
   const handleOpenLocalhost = () => {
@@ -364,10 +411,20 @@ export default function CloneForgePage() {
               <button
                 type="button"
                 onClick={handleDownloadZip}
-                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
+                disabled={isZipping}
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer"
               >
-                <Download className="h-4 w-4" />
-                <span>Download Full Project (.ZIP)</span>
+                {isZipping ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
+                    <span>Bundling ZIP...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4" />
+                    <span>Download Full Project (.ZIP)</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

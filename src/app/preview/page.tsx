@@ -25,6 +25,7 @@ export default function StandaloneLocalhostPreview() {
   const [toolbarCollapsed, setToolbarCollapsed] = useState(false);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [cachedHtml, setCachedHtml] = useState<string | null>(null);
+  const [isZipping, setIsZipping] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined" && id) {
@@ -63,7 +64,61 @@ export default function StandaloneLocalhostPreview() {
 
   const previewSrc = `/api/v1/clone-forge?id=${id}&action=preview`;
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
+    setIsZipping(true);
+    try {
+      let cb: any = null;
+      if (typeof window !== "undefined") {
+        const raw = sessionStorage.getItem(`cloneforge_codebase_${id}`) || localStorage.getItem(`cloneforge_codebase_${id}`);
+        if (raw) {
+          cb = JSON.parse(raw);
+        }
+      }
+
+      if (cb && cb.files) {
+        const JSZip = (await import("jszip")).default;
+        const zip = new JSZip();
+
+        for (const [relativePath, content] of Object.entries(cb.files)) {
+          const cleanPath = relativePath.replace(/^[/\\]+/, "").replace(/\.\.[/\\]/g, "");
+          zip.file(cleanPath, content as string);
+        }
+
+        if (cb.blueprint && cb.blueprint.extractedSvgs) {
+          cb.blueprint.extractedSvgs.forEach((svg: any, idx: number) => {
+            if (svg.markup) {
+              const safeName = (svg.name || `icon-${idx}`)
+                .toLowerCase()
+                .replace(/[^a-z0-9_-]/g, "-")
+                .slice(0, 40);
+              zip.file(`public/assets/${safeName}.svg`, svg.markup);
+            }
+          });
+        }
+
+        const blob = await zip.generateAsync({
+          type: "blob",
+          compression: "DEFLATE",
+          compressionOptions: { level: 6 },
+        });
+
+        const filename = `${(cb.domain || "website").replace(/[^a-z0-9_-]/gi, "-")}-recreated-nextjs.zip`;
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        return;
+      }
+    } catch (err) {
+      console.warn("[Preview] Client-side zip failed, falling back to server:", err);
+    } finally {
+      setIsZipping(false);
+    }
+
     window.location.href = `/api/v1/clone-forge?id=${id}&action=download`;
   };
 
@@ -174,10 +229,20 @@ export default function StandaloneLocalhostPreview() {
             <button
               type="button"
               onClick={handleDownload}
-              className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 shadow-md shadow-blue-500/20 transition-all cursor-pointer"
+              disabled={isZipping}
+              className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 shadow-md shadow-blue-500/20 transition-all cursor-pointer disabled:opacity-60"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>Download .ZIP</span>
+              {isZipping ? (
+                <>
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  <span>Bundling...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download .ZIP</span>
+                </>
+              )}
             </button>
 
             <button
