@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Net;
 using System.Windows.Forms;
 
 namespace TechyBoyPlatform
@@ -33,6 +32,12 @@ namespace TechyBoyPlatform
             this.BackColor = Color.FromArgb(9, 13, 22);
             this.ForeColor = Color.FromArgb(248, 250, 252);
             this.Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+
+            try
+            {
+                this.Icon = Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule.FileName);
+            }
+            catch { }
 
             // Ensure app data directory & offline files exist
             SetupLocalEnvironment();
@@ -86,24 +91,46 @@ namespace TechyBoyPlatform
             // 1. Header Panel
             Panel headerPanel = new Panel();
             headerPanel.Location = new Point(0, 0);
-            headerPanel.Size = new Size(580, 82);
+            headerPanel.Size = new Size(580, 84);
             headerPanel.BackColor = Color.FromArgb(15, 23, 42);
 
-            // Brand Logo Box
-            Label lblLogo = new Label();
-            lblLogo.Text = "TB";
-            lblLogo.Size = new Size(44, 44);
-            lblLogo.Location = new Point(24, 18);
-            lblLogo.BackColor = Color.FromArgb(59, 130, 246);
-            lblLogo.ForeColor = Color.White;
-            lblLogo.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
-            lblLogo.TextAlign = ContentAlignment.MiddleCenter;
-            headerPanel.Controls.Add(lblLogo);
+            // Brand Logo Box (Neon Crawler Logo)
+            PictureBox picLogo = new PictureBox();
+            picLogo.Location = new Point(20, 15);
+            picLogo.Size = new Size(54, 54);
+            picLogo.SizeMode = PictureBoxSizeMode.Zoom;
+            picLogo.BackColor = Color.Transparent;
+
+            try
+            {
+                string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\public\app-icon.png");
+                if (File.Exists(iconPath))
+                {
+                    picLogo.Image = Image.FromFile(iconPath);
+                }
+                else
+                {
+                    picLogo.Image = Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule.FileName).ToBitmap();
+                }
+            }
+            catch
+            {
+                Label lblLogo = new Label();
+                lblLogo.Text = "TB";
+                lblLogo.Size = new Size(44, 44);
+                lblLogo.Location = new Point(24, 18);
+                lblLogo.BackColor = Color.FromArgb(59, 130, 246);
+                lblLogo.ForeColor = Color.White;
+                lblLogo.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
+                lblLogo.TextAlign = ContentAlignment.MiddleCenter;
+                headerPanel.Controls.Add(lblLogo);
+            }
+            headerPanel.Controls.Add(picLogo);
 
             // Title
             Label lblTitle = new Label();
             lblTitle.Text = "TechyBoy AI Platform";
-            lblTitle.Location = new Point(80, 16);
+            lblTitle.Location = new Point(86, 17);
             lblTitle.AutoSize = true;
             lblTitle.Font = new Font("Segoe UI", 13.5f, FontStyle.Bold);
             lblTitle.ForeColor = Color.White;
@@ -112,7 +139,7 @@ namespace TechyBoyPlatform
             // Subtitle
             Label lblSub = new Label();
             lblSub.Text = "Native Windows Desktop Studio • Zero Timeouts • Offline Mode";
-            lblSub.Location = new Point(81, 44);
+            lblSub.Location = new Point(87, 45);
             lblSub.AutoSize = true;
             lblSub.Font = new Font("Segoe UI", 8.5f, FontStyle.Regular);
             lblSub.ForeColor = Color.FromArgb(148, 163, 184);
@@ -306,7 +333,7 @@ namespace TechyBoyPlatform
                 string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 string currentExe = Process.GetCurrentProcess().MainModule.FileName;
                 string script = string.Format(
-                    "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('{0}\\TechyBoy AI Platform.lnk'); $s.TargetPath = '{1}'; $s.Description = 'TechyBoy AI Platform Desktop Studio'; $s.Save()",
+                    "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('{0}\\TechyBoy AI Platform.lnk'); $s.TargetPath = '{1}'; $s.IconLocation = '{1},0'; $s.Description = 'TechyBoy AI Platform Desktop Studio'; $s.Save()",
                     desktop.Replace("'", "''"),
                     currentExe.Replace("'", "''")
                 );
@@ -318,7 +345,7 @@ namespace TechyBoyPlatform
 
                 lblStatus.Text = "Status: Shortcut 'TechyBoy AI Platform' created on your Desktop!";
                 lblStatus.ForeColor = Color.FromArgb(52, 211, 153);
-                MessageBox.Show("Desktop shortcut 'TechyBoy AI Platform' was created successfully!", "TechyBoy Desktop", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Desktop shortcut 'TechyBoy AI Platform' was created successfully with Neon Crawler icon!", "TechyBoy Desktop", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
