@@ -47,11 +47,19 @@ export default function ApiKeysManagementPage() {
         setKeys(liveKeys);
         setStats(liveStats);
         setLoading(false);
+        if (typeof window !== "undefined" && (window as any).techyApiNative) {
+          liveKeys.forEach((k: any) => (window as any).techyApiNative.localStore.saveApiKey(k).catch(() => {}));
+        }
       },
       (err) => {
         clearTimeout(safetyTimer);
         console.warn("[ApiKeysPage] Realtime subscription notice:", err);
         setLoading(false);
+        if (typeof window !== "undefined" && (window as any).techyApiNative) {
+          (window as any).techyApiNative.localStore.getApiKeys().then((cached: any[]) => {
+            if (Array.isArray(cached) && cached.length > 0) setKeys(cached);
+          }).catch(() => {});
+        }
       }
     );
 

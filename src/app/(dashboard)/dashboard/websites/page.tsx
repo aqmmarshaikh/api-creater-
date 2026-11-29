@@ -65,9 +65,20 @@ export default function WebsitesPage() {
         if (isMounted && data.success && Array.isArray(data.data)) {
           setSnapshots(data.data);
           setLoading(false);
+          if (typeof window !== "undefined" && (window as any).techyApiNative) {
+            data.data.forEach((w: any) => (window as any).techyApiNative.localStore.saveWebsite(w).catch(() => {}));
+          }
         }
       } catch (err) {
         console.warn("[WebsitesPage] Server snapshot fetch notice:", err);
+        if (typeof window !== "undefined" && (window as any).techyApiNative) {
+          (window as any).techyApiNative.localStore.getWebsites().then((cached: any[]) => {
+            if (isMounted && Array.isArray(cached) && cached.length > 0) {
+              setSnapshots(cached);
+              setLoading(false);
+            }
+          }).catch(() => {});
+        }
       }
     };
     fetchSnapshots();
@@ -79,6 +90,9 @@ export default function WebsitesPage() {
         if (isMounted) {
           setSnapshots(liveSnapshots);
           setLoading(false);
+          if (typeof window !== "undefined" && (window as any).techyApiNative) {
+            liveSnapshots.forEach((w: any) => (window as any).techyApiNative.localStore.saveWebsite(w).catch(() => {}));
+          }
         }
       },
       (err) => {

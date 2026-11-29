@@ -3,212 +3,468 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CloneForge AI Studio — Offline Workspace</title>
+  <title>TechyBoy AI Platform — Offline Studio</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #090d16;
+      --card: #0f172a;
+      --card-hover: #1e293b;
+      --border: #1e293b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+    }
     body {
-      background: #090d16;
-      color: #f8fafc;
+      background: var(--bg);
+      color: var(--text);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      overflow-x: hidden;
     }
     header {
-      background: #0f172a;
-      border-bottom: 1px solid #1e293b;
-      padding: 16px 24px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
     }
     .brand {
       display: flex;
       align-items: center;
       gap: 12px;
     }
+    .brand-logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--primary), #6366f1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 14px;
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+    }
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
     .badge-offline {
-      background: rgba(245, 158, 11, 0.15);
+      background: rgba(245, 158, 11, 0.12);
       border: 1px solid rgba(245, 158, 11, 0.3);
       color: #fbbf24;
       font-size: 11px;
       font-weight: 700;
-      padding: 4px 10px;
+      padding: 5px 12px;
       border-radius: 9999px;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
     }
     .dot {
-      width: 6px;
-      height: 6px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: #fbbf24;
       animation: pulse 1.5s infinite;
     }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-    main {
+
+    .app-layout {
+      display: flex;
       flex: 1;
-      max-width: 1000px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 32px 24px;
     }
+    .sidebar {
+      width: 240px;
+      background: #0b1120;
+      border-right: 1px solid var(--border);
+      padding: 20px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      width: 100%;
+      text-align: left;
+      transition: all 0.15s;
+    }
+    .nav-btn:hover {
+      background: var(--card);
+      color: var(--text);
+    }
+    .nav-btn.active {
+      background: var(--card-hover);
+      color: #fff;
+      font-weight: 700;
+    }
+    .content-area {
+      flex: 1;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 28px 32px;
+    }
+
     .hero {
-      background: #0f172a;
-      border: 1px solid #1e293b;
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 16px;
       padding: 24px;
-      margin-bottom: 32px;
-    }
-    .hero h1 { font-size: 20px; font-weight: 700; color: #f8fafc; margin-bottom: 8px; }
-    .hero p { font-size: 13px; color: #94a3b8; line-height: 1.5; }
-    .projects-header {
+      margin-bottom: 28px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 16px;
+      gap: 20px;
     }
-    .projects-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 16px;
-    }
-    .project-card {
-      background: #0f172a;
-      border: 1px solid #1e293b;
-      border-radius: 12px;
-      padding: 18px;
-      transition: all 0.2s;
-    }
-    .project-card:hover {
-      border-color: #3b82f6;
-      transform: translateY(-2px);
-    }
+    .hero h1 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+    .hero p { font-size: 13px; color: var(--muted); line-height: 1.5; }
     .btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 8px 14px;
+      padding: 9px 16px;
       border-radius: 8px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       border: 1px solid transparent;
-      text-decoration: none;
+      transition: all 0.15s;
     }
-    .btn-primary { background: #2563eb; color: #fff; }
-    .btn-primary:hover { background: #1d4ed8; }
-    .btn-outline { background: #1e293b; color: #f8fafc; border-color: #334155; }
-    .btn-outline:hover { background: #334155; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline { background: transparent; border-color: var(--border); color: var(--text); }
+    .btn-outline:hover { background: var(--card-hover); }
+    .btn-success { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3); color: #34d399; }
+    .btn-success:hover { background: rgba(16, 185, 129, 0.25); }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .stat-val { font-size: 24px; font-weight: 800; color: #fff; margin-bottom: 4px; }
+    .stat-label { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .items-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .item-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      transition: all 0.2s;
+    }
+    .item-card:hover {
+      border-color: var(--primary);
+      transform: translateY(-2px);
+    }
+    .item-title { font-size: 14px; font-weight: 700; color: #fff; }
+    .item-sub { font-size: 11px; color: var(--muted); font-mono; }
+    .item-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+
     .empty-state {
-      text-align: center;
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
       padding: 48px 24px;
-      background: #0f172a;
-      border: 1px dashed #334155;
-      border-radius: 14px;
-      color: #94a3b8;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
     }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <div style="font-size: 20px;">⚡</div>
-      <h2 style="font-size: 16px; font-weight: 700;">CloneForge Native Desktop</h2>
+      <div class="brand-logo">TB</div>
+      <div class="brand-text">
+        <span class="brand-title">TechyBoy AI Platform</span>
+        <span class="brand-sub">Native Desktop Studio</span>
+      </div>
     </div>
     <div class="badge-offline">
       <span class="dot"></span>
-      Offline Mode Active
+      <span>Offline Workspace Active</span>
     </div>
   </header>
 
-  <main>
-    <div class="hero">
-      <h1>Desktop Offline Workspace</h1>
-      <p>
-        No active internet connection was detected. All locally saved codebases, designs, and extracted Next.js projects remain fully accessible, viewable, and exportable on your machine. Once reconnected to the internet, online harvesting will automatically resume.
-      </p>
-      <div style="margin-top: 16px; display: flex; gap: 10px;">
-        <button id="retry-btn" class="btn btn-primary" onclick="window.location.reload()">
-          🔄 Re-check Connection
-        </button>
+  <div class="app-layout">
+    <div class="sidebar">
+      <button class="nav-btn active" onclick="switchTab('overview')">📊 Overview</button>
+      <button class="nav-btn" onclick="switchTab('cloneforge')">⚡ CloneForge AI (<span id="count-projects">0</span>)</button>
+      <button class="nav-btn" onclick="switchTab('websites')">🌐 Websites & Crawls (<span id="count-websites">0</span>)</button>
+      <button class="nav-btn" onclick="switchTab('apis')">🔑 API Keys & Endpoints (<span id="count-apis">0</span>)</button>
+      <button class="nav-btn" onclick="switchTab('docs')">📖 Offline Documentation</button>
+      <button class="nav-btn" onclick="switchTab('settings')">⚙️ Settings & Storage</button>
+    </div>
+
+    <div class="content-area">
+      <!-- 1. OVERVIEW TAB -->
+      <div id="tab-overview" class="tab-content active">
+        <div class="hero">
+          <div>
+            <h1>Offline Platform Dashboard</h1>
+            <p>You are working in the local offline sandbox. All your crawled websites, Next.js codebases, and API configurations are saved directly to your local drive.</p>
+          </div>
+          <button class="btn btn-primary" onclick="window.location.reload()">🔄 Reconnect</button>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-val" id="stat-projects-val">0</div>
+            <div class="stat-label">Cloned Codebases</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val" id="stat-websites-val">0</div>
+            <div class="stat-label">Saved Websites</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val" id="stat-apis-val">0</div>
+            <div class="stat-label">Stored API Keys</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val" style="color: #34d399;">Active</div>
+            <div class="stat-label">Local File Engine</div>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <h3 style="font-size: 14px; font-weight: 700; margin-bottom: 8px;">Offline Superpowers</h3>
+          <p style="font-size: 12px; color: var(--muted); line-height: 1.6;">
+            • Zero Execution Timeouts: Heavy headless browser crawls run directly on your hardware.<br>
+            • One-Click Folder Export: Synthesized code is written directly to your disk.<br>
+            • VS Code Integration: Open exported codebases instantly with <code style="color: var(--primary);">code .</code>.
+          </p>
+        </div>
+      </div>
+
+      <!-- 2. CLONEFORGE TAB -->
+      <div id="tab-cloneforge" class="tab-content">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+          <div>
+            <h2 style="font-size: 18px; font-weight: 800;">Saved CloneForge Projects</h2>
+            <p style="font-size: 12px; color: var(--muted);">Synthesized Next.js 14 codebases stored on local drive</p>
+          </div>
+        </div>
+        <div id="projects-container" class="items-grid"></div>
+      </div>
+
+      <!-- 3. WEBSITES TAB -->
+      <div id="tab-websites" class="tab-content">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+          <div>
+            <h2 style="font-size: 18px; font-weight: 800;">Saved Website Crawls</h2>
+            <p style="font-size: 12px; color: var(--muted);">Cached page DOMs, snapshots, and markdown representations</p>
+          </div>
+        </div>
+        <div id="websites-container" class="items-grid"></div>
+      </div>
+
+      <!-- 4. APIS TAB -->
+      <div id="tab-apis" class="tab-content">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+          <div>
+            <h2 style="font-size: 18px; font-weight: 800;">Local API Registry</h2>
+            <p style="font-size: 12px; color: var(--muted);">Configured endpoints and API credentials stored safely on device</p>
+          </div>
+        </div>
+        <div id="apis-container" class="items-grid"></div>
+      </div>
+
+      <!-- 5. DOCS TAB -->
+      <div id="tab-docs" class="tab-content">
+        <div class="stat-card" style="margin-bottom: 16px;">
+          <h2 style="font-size: 16px; font-weight: 800; margin-bottom: 8px;">TechyBoy AI Platform Architecture</h2>
+          <p style="font-size: 12px; color: var(--muted); line-height: 1.6;">
+            TechyBoy Platform is a high-performance web engineering and reverse-engineering studio. It extracts exact design tokens, typography, SVGs, and DOM hierarchy from any single-page application and synthesizes a production-grade Next.js 14 App Router project with zero cloud limits.
+          </p>
+        </div>
+        <div class="stat-card">
+          <h3 style="font-size: 14px; font-weight: 700; margin-bottom: 8px;">Key API Endpoints</h3>
+          <pre style="background: #000; padding: 12px; border-radius: 8px; font-size: 11px; overflow-x: auto; color: #38bdf8;">
+POST /api/v1/clone-forge       -> Recreate single-page Next.js codebase
+POST /api/websites/crawl       -> Headless recursive DOM crawler
+GET  /api/v1/apis              -> Query platform API keys & usage
+GET  /api/v1/download-desktop  -> Download latest native Desktop installer (.exe)</pre>
+        </div>
+      </div>
+
+      <!-- 6. SETTINGS TAB -->
+      <div id="tab-settings" class="tab-content">
+        <div class="stat-card">
+          <h2 style="font-size: 16px; font-weight: 800; margin-bottom: 12px;">Storage & Native Engine Settings</h2>
+          <div style="font-size: 12px; color: var(--muted); line-height: 1.8;">
+            <p><strong>App Version:</strong> 1.0.0 (Native Desktop Studio)</p>
+            <p><strong>Local Store File:</strong> <code style="color: var(--primary);">%APPDATA%/techyapi-offline-store.json</code></p>
+            <p><strong>Engine:</strong> Electron + Node.js + Local Chromium Sandbox</p>
+          </div>
+        </div>
       </div>
     </div>
-
-    <div class="projects-header">
-      <h3 style="font-size: 16px; font-weight: 600;">Locally Stored Projects</h3>
-      <span id="projects-count" style="font-size: 12px; color: #94a3b8;">0 saved</span>
-    </div>
-
-    <div id="projects-container" class="projects-grid">
-      <!-- Populated dynamically via window.cloneForgeNative.localStore -->
-    </div>
-  </main>
+  </div>
 
   <script>
-    async function loadOfflineProjects() {
-      const container = document.getElementById('projects-container');
-      const countEl = document.getElementById('projects-count');
-      
-      if (!window.cloneForgeNative) {
-        container.innerHTML = '<div class="empty-state">Running in browser preview mode. Native desktop APIs are inactive.</div>';
-        return;
-      }
+    // Tab Switching
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+      const target = document.getElementById('tab-' + tabId);
+      if (target) target.classList.add('active');
+      event?.currentTarget?.classList.add('active');
+    }
+
+    // Auto-reload when network reconnects
+    window.addEventListener('online', () => {
+      console.log('Online event detected, reloading live dashboard...');
+      window.location.href = 'http://localhost:3000/dashboard';
+    });
+
+    // Populate Data from Native Local Store
+    async function loadData() {
+      const native = window.techyApiNative || window.cloneForgeNative;
+      if (!native || !native.localStore) return;
 
       try {
-        const projects = await window.cloneForgeNative.localStore.getAllProjects();
-        countEl.textContent = `${projects.length} saved`;
+        const [projects, websites, apis] = await Promise.all([
+          native.localStore.getAllProjects().catch(() => []),
+          native.localStore.getWebsites().catch(() => []),
+          native.localStore.getApiKeys().catch(() => [])
+        ]);
 
-        if (!projects || projects.length === 0) {
-          container.innerHTML = `
-            <div class="empty-state" style="grid-column: 1 / -1;">
-              <div style="font-size: 32px; margin-bottom: 8px;">📁</div>
-              <h4 style="color: #f8fafc; margin-bottom: 6px;">No Offline Projects Yet</h4>
-              <p style="font-size: 12px;">Synthesized websites will automatically be cached here for 100% offline access.</p>
+        // Update counts
+        const pList = Array.isArray(projects) ? projects : [];
+        const wList = Array.isArray(websites) ? websites : [];
+        const aList = Array.isArray(apis) ? apis : [];
+
+        document.getElementById('count-projects').innerText = pList.length;
+        document.getElementById('count-websites').innerText = wList.length;
+        document.getElementById('count-apis').innerText = aList.length;
+
+        document.getElementById('stat-projects-val').innerText = pList.length;
+        document.getElementById('stat-websites-val').innerText = wList.length;
+        document.getElementById('stat-apis-val').innerText = aList.length;
+
+        // Render projects
+        const pCont = document.getElementById('projects-container');
+        if (pList.length === 0) {
+          pCont.innerHTML = '<div class="empty-state" style="grid-column: 1/-1;">No projects saved offline yet. Recreate any page in CloneForge to cache it here.</div>';
+        } else {
+          pCont.innerHTML = pList.map(p => `
+            <div class="item-card">
+              <div>
+                <div class="item-title">${p.domain || 'Unnamed Project'}</div>
+                <div class="item-sub">${p.timestamp ? new Date(p.timestamp).toLocaleDateString() : 'Saved'} • ${p.stats?.totalFiles || Object.keys(p.files || {}).length} files</div>
+              </div>
+              <div class="item-actions">
+                <button class="btn btn-success" onclick="exportProject('${p.id}')">📁 Export Folder</button>
+              </div>
             </div>
-          `;
-          return;
+          `).join('');
         }
 
-        container.innerHTML = projects.map(p => `
-          <div class="project-card">
-            <h4 style="font-size: 14px; font-weight: 600; color: #f8fafc; margin-bottom: 4px;">${p.domain || 'Cloned Website'}</h4>
-            <p style="font-size: 11px; color: #94a3b8; margin-bottom: 12px;">${p.title || p.url || ''}</p>
-            <div style="display: flex; gap: 8px; justify-content: flex-end;">
-              <button class="btn btn-outline" onclick="exportProject('${p.id}')">Export Folder</button>
+        // Render websites
+        const wCont = document.getElementById('websites-container');
+        if (wList.length === 0) {
+          wCont.innerHTML = '<div class="empty-state" style="grid-column: 1/-1;">No websites saved offline yet.</div>';
+        } else {
+          wCont.innerHTML = wList.map(w => `
+            <div class="item-card">
+              <div>
+                <div class="item-title">${w.domain || w.url}</div>
+                <div class="item-sub">${w.status || 'Crawled'} • ${w.pagesCount || 1} pages</div>
+              </div>
             </div>
-          </div>
-        `).join('');
-      } catch (err) {
-        container.innerHTML = `<div class="empty-state">Error loading local projects: ${err.message}</div>`;
+          `).join('');
+        }
+
+        // Render APIs
+        const aCont = document.getElementById('apis-container');
+        if (aList.length === 0) {
+          aCont.innerHTML = '<div class="empty-state" style="grid-column: 1/-1;">No API keys cached offline yet.</div>';
+        } else {
+          aCont.innerHTML = aList.map(a => `
+            <div class="item-card">
+              <div>
+                <div class="item-title">${a.name || 'API Key'}</div>
+                <div class="item-sub">${a.prefix || 'tb_live_...'}</div>
+              </div>
+            </div>
+          `).join('');
+        }
+      } catch (e) {
+        console.error('Error loading offline data:', e);
       }
     }
 
     async function exportProject(id) {
-      if (!window.cloneForgeNative) return;
-      const projects = await window.cloneForgeNative.localStore.getAllProjects();
+      const native = window.techyApiNative || window.cloneForgeNative;
+      if (!native) return;
+      const projects = await native.localStore.getAllProjects();
       const project = projects.find(p => p.id === id);
-      if (project && project.files) {
-        const res = await window.cloneForgeNative.exportToFolder({
-          suggestedFolderName: project.domain,
-          files: project.files,
-          domain: project.domain
-        });
-        if (res.success) {
-          window.cloneForgeNative.showNotification('Project Exported', `Saved to ${res.path}`);
+      if (!project) return;
+
+      const res = await native.exportToFolder({
+        suggestedFolderName: project.domain,
+        files: project.files,
+        domain: project.domain
+      });
+
+      if (res && res.success && res.path) {
+        native.showNotification('Export Complete', 'Exported to ' + res.path);
+        if (confirm('Project files exported to: ' + res.path + '\n\nOpen in VS Code?')) {
+          native.openInVsCode(res.path);
         }
       }
     }
 
-    // Auto-reconnect when network status changes to online
-    window.addEventListener('online', () => {
-      window.location.reload();
-    });
-
-    document.addEventListener('DOMContentLoaded', loadOfflineProjects);
+    loadData();
   </script>
 </body>
 </html>

@@ -35,6 +35,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { GeneratedCodebase } from "@/types/site-cloner";
+import { DesktopDownloadModal } from "@/components/layout/desktop-download-modal";
 
 export default function CloneForgePage() {
   const [inputUrl, setInputUrl] = useState("");
@@ -1008,96 +1009,10 @@ export default function CloneForgePage() {
       )}
 
       {/* Desktop App Download Modal */}
-      {showDesktopDownloadModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="relative w-full max-w-xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setShowDesktopDownloadModal(false)}
-              className="absolute top-4 right-4 rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-indigo-600 text-primary-foreground shadow-lg shadow-primary/20">
-                <Monitor className="h-6 w-6" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-foreground">
-                  CloneForge AI Studio — Desktop App
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Native Windows 10/11 64-Bit Desktop Experience
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-muted-foreground leading-relaxed mb-4">
-              Get the full power of CloneForge running directly on your machine with native hardware acceleration, local storage, and zero cloud timeouts.
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-              <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <Clock className="h-4 w-4 text-emerald-400" />
-                  <span>Zero 60s Timeout Limits</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Crawl heavy SPAs (Nike, Stripe) as long as needed. No Vercel cloud limits.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <HardDrive className="h-4 w-4 text-primary" />
-                  <span>100% Offline Workspace</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Access and export all your past cloned projects without internet.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <Terminal className="h-4 w-4 text-indigo-400" />
-                  <span>One-Click VS Code Launch</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Direct filesystem export to any folder & instant <code className="font-mono text-[10px]">code .</code> command.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <Sparkles className="h-4 w-4 text-amber-400" />
-                  <span>System Tray & Native Alerts</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Background execution with native Windows toast notifications on completion.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              <a
-                href="/api/v1/download-desktop"
-                className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-xs font-bold text-primary-foreground shadow-md hover:opacity-90 transition-opacity"
-              >
-                <Download className="h-4 w-4" />
-                <span>Download for Windows (.exe)</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setShowDesktopDownloadModal(false)}
-                className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-border px-4 py-3 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-              >
-                Maybe Later
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DesktopDownloadModal
+        isOpen={showDesktopDownloadModal}
+        onClose={() => setShowDesktopDownloadModal(false)}
+      />
 
       {/* Offline Projects Modal */}
       {showOfflineProjectsModal && (

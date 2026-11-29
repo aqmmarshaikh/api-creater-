@@ -17,9 +17,21 @@ export interface NativeStoreAPI {
   get: (key: string) => Promise<any>;
   set: (key: string, value: any) => Promise<boolean>;
   delete: (key: string) => Promise<boolean>;
+  getCollection: (collectionName: string) => Promise<any[]>;
+  saveItem: (collectionName: string, item: any) => Promise<boolean>;
+  deleteItem: (collectionName: string, id: string) => Promise<boolean>;
+
+  // Convenience methods for platform modules
   getAllProjects: () => Promise<any[]>;
   saveProject: (project: any) => Promise<boolean>;
   deleteProject: (id: string) => Promise<boolean>;
+
+  getWebsites: () => Promise<any[]>;
+  saveWebsite: (website: any) => Promise<boolean>;
+  deleteWebsite: (id: string) => Promise<boolean>;
+
+  getApiKeys: () => Promise<any[]>;
+  saveApiKey: (apiKey: any) => Promise<boolean>;
 }
 
 export interface NativeWindowControls {
@@ -29,9 +41,11 @@ export interface NativeWindowControls {
   isMaximized: () => Promise<boolean>;
 }
 
-export interface CloneForgeNativeAPI {
+export interface TechyApiNativeAPI {
   isNativeDesktop: boolean;
   platform: string;
+  appName: string;
+  appVersion: string;
   getSystemInfo: () => Promise<NativeSystemInfo>;
   showNotification: (title: string, body: string) => Promise<void>;
   exportToFolder: (options: {
@@ -39,15 +53,24 @@ export interface CloneForgeNativeAPI {
     files: Record<string, string>;
     domain?: string;
   }) => Promise<NativeExportResult>;
+  exportDataToFile: (options: {
+    defaultFileName: string;
+    content: string;
+    filters?: { name: string; extensions: string[] }[];
+  }) => Promise<NativeExportResult>;
   openInVsCode: (folderPath: string) => Promise<{ success: boolean; error?: string }>;
   openFolder: (folderPath: string) => Promise<{ success: boolean; error?: string }>;
-  localHarvest?: (url: string) => Promise<any>;
+  navigateTo: (route: string) => void;
   localStore: NativeStoreAPI;
   windowControls: NativeWindowControls;
 }
 
+// Backward-compatibility alias
+export type CloneForgeNativeAPI = TechyApiNativeAPI;
+
 declare global {
   interface Window {
-    cloneForgeNative?: CloneForgeNativeAPI;
+    techyApiNative?: TechyApiNativeAPI;
+    cloneForgeNative?: TechyApiNativeAPI;
   }
 }

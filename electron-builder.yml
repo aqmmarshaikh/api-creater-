@@ -1,5 +1,5 @@
-appId: com.techyboy.cloneforge
-productName: CloneForge AI Studio
+appId: com.techyboy.platform
+productName: TechyBoy AI Platform
 copyright: Copyright © 2026 Techyboy Platform Inc.
 directories:
   output: release
@@ -17,14 +17,15 @@ win:
       arch:
         - x64
   icon: public/favicon.ico
+  artifactName: "TechyBoy-AI-Platform-${version}-${arch}.${ext}"
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: CloneForge AI Studio
-  uninstallDisplayName: CloneForge AI Studio
+  shortcutName: TechyBoy AI Platform
+  uninstallDisplayName: TechyBoy AI Platform
 mac:
   target:
     - dmg

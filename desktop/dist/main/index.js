@@ -45,8 +45,12 @@ else {
         }
     });
 }
+function getBaseAppUrl() {
+    return isDev
+        ? `http://localhost:${PORT}`
+        : process.env.DESKTOP_REMOTE_URL || "https://techyapi.vercel.app";
+}
 function createMainWindow() {
-    const savedSettings = local_store_1.LocalOfflineStore.get("settings") || {};
     const lastBounds = local_store_1.LocalOfflineStore.get("windowBounds") || {
         width: 1440,
         height: 900,
@@ -59,7 +63,7 @@ function createMainWindow() {
         minWidth: 1024,
         minHeight: 700,
         backgroundColor: "#090d16",
-        title: "CloneForge AI Studio — Native Desktop",
+        title: "TechyBoy AI Platform — Desktop Studio",
         titleBarStyle: "hidden",
         titleBarOverlay: {
             color: "#0f172a",
@@ -70,10 +74,10 @@ function createMainWindow() {
             preload: path_1.default.join(__dirname, "../preload/index.js"),
             contextIsolation: true,
             nodeIntegration: false,
-            sandbox: false, // Required for IPC and preload bridge
+            sandbox: false,
             webSecurity: true,
         },
-        show: false, // Wait until ready-to-show to prevent white flash
+        show: false,
     });
     // Register all native IPC channels
     (0, ipc_handlers_1.registerIpcHandlers)(mainWindow);
@@ -92,21 +96,32 @@ function createMainWindow() {
             mainWindow.focus();
         }
     });
-    // External URLs (e.g., target website links, docs) should open in default OS browser
+    // External URLs (e.g., target website links, docs) open in default OS browser
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
         if (url.startsWith("http:") || url.startsWith("https:")) {
-            electron_1.shell.openExternal(url);
+            // If it's internal to the app, let it load
+            const base = getBaseAppUrl();
+            if (!url.startsWith(base)) {
+                electron_1.shell.openExternal(url);
+                return { action: "deny" };
+            }
         }
-        return { action: "deny" };
+        return { action: "allow" };
     });
-    // Target App URL:
-    // In dev: http://localhost:3000/dashboard/clone-forge
-    // In production: Hosted remote fallback or local Next.js standalone export
-    const startUrl = isDev
-        ? `http://localhost:${PORT}/dashboard/clone-forge`
-        : process.env.DESKTOP_REMOTE_URL || "https://techyapi.vercel.app/dashboard/clone-forge";
+    // Start with main platform dashboard: /dashboard
+    const startUrl = `${getBaseAppUrl()}/dashboard`;
     mainWindow.loadURL(startUrl).catch((err) => {
-        console.warn("[Electron Main] Failed to load URL, falling back to offline shell:", err.message);
+        console.warn("[Electron Main] Failed to load remote dashboard, falling back to offline shell:", err.message);
+        if (mainWindow) {
+            mainWindow.loadFile(path_1.default.join(__dirname, "../../public/desktop-offline.html"));
+        }
+    });
+}
+function navigateMainWindow(route) {
+    if (!mainWindow)
+        return;
+    const targetUrl = `${getBaseAppUrl()}${route.startsWith("/") ? route : `/${route}`}`;
+    mainWindow.loadURL(targetUrl).catch(() => {
         if (mainWindow) {
             mainWindow.loadFile(path_1.default.join(__dirname, "../../public/desktop-offline.html"));
         }
@@ -116,20 +131,62 @@ function createSystemTray() {
     try {
         const icon = electron_1.nativeImage.createFromPath(path_1.default.join(__dirname, "../../public/favicon.ico"));
         tray = new electron_1.Tray(icon.resize({ width: 16, height: 16 }));
-        tray.setToolTip("CloneForge AI Studio");
+        tray.setToolTip("TechyBoy AI Platform");
         const contextMenu = electron_1.Menu.buildFromTemplate([
             {
-                label: "Open CloneForge AI Studio",
+                label: "Open Dashboard",
                 click: () => {
                     if (mainWindow) {
                         mainWindow.show();
                         mainWindow.focus();
+                        navigateMainWindow("/dashboard");
+                    }
+                },
+            },
+            {
+                label: "Websites & Crawler",
+                click: () => {
+                    if (mainWindow) {
+                        mainWindow.show();
+                        mainWindow.focus();
+                        navigateMainWindow("/dashboard/websites");
+                    }
+                },
+            },
+            {
+                label: "CloneForge AI Studio",
+                click: () => {
+                    if (mainWindow) {
+                        mainWindow.show();
+                        mainWindow.focus();
+                        navigateMainWindow("/dashboard/clone-forge");
+                    }
+                },
+            },
+            {
+                label: "API Keys",
+                click: () => {
+                    if (mainWindow) {
+                        mainWindow.show();
+                        mainWindow.focus();
+                        navigateMainWindow("/dashboard/apis");
                     }
                 },
             },
             { type: "separator" },
             {
-                label: "Quit CloneForge",
+                label: "Offline Workspace",
+                click: () => {
+                    if (mainWindow) {
+                        mainWindow.show();
+                        mainWindow.focus();
+                        mainWindow.loadFile(path_1.default.join(__dirname, "../../public/desktop-offline.html"));
+                    }
+                },
+            },
+            { type: "separator" },
+            {
+                label: "Quit TechyBoy Platform",
                 click: () => {
                     electron_1.app.quit();
                 },
@@ -150,14 +207,43 @@ function createSystemTray() {
 function createApplicationMenu() {
     const template = [
         {
-            label: "File",
+            label: "Platform",
             submenu: [
                 {
-                    label: "New Clone Task",
-                    accelerator: "CmdOrCtrl+N",
+                    label: "Dashboard Overview",
+                    accelerator: "CmdOrCtrl+1",
+                    click: () => navigateMainWindow("/dashboard"),
+                },
+                {
+                    label: "Websites & Crawler",
+                    accelerator: "CmdOrCtrl+2",
+                    click: () => navigateMainWindow("/dashboard/websites"),
+                },
+                {
+                    label: "CloneForge AI Studio",
+                    accelerator: "CmdOrCtrl+3",
+                    click: () => navigateMainWindow("/dashboard/clone-forge"),
+                },
+                {
+                    label: "API Keys",
+                    accelerator: "CmdOrCtrl+4",
+                    click: () => navigateMainWindow("/dashboard/apis"),
+                },
+                {
+                    label: "Auto-Crawl Schedules",
+                    click: () => navigateMainWindow("/dashboard/schedules"),
+                },
+                {
+                    label: "Ultimate Tester",
+                    click: () => navigateMainWindow("/dashboard/tester"),
+                },
+                { type: "separator" },
+                {
+                    label: "Offline Workspace",
+                    accelerator: "CmdOrCtrl+O",
                     click: () => {
                         if (mainWindow) {
-                            mainWindow.webContents.send("cloneforge:action-new");
+                            mainWindow.loadFile(path_1.default.join(__dirname, "../../public/desktop-offline.html"));
                         }
                     },
                 },
@@ -192,11 +278,28 @@ function createApplicationMenu() {
             ],
         },
         {
+            label: "Tools",
+            submenu: [
+                {
+                    label: "Open Export Folder",
+                    click: () => {
+                        const defaultExportDir = local_store_1.LocalOfflineStore.get("settings")?.defaultExportDirectory ||
+                            path_1.default.join(electron_1.app.getPath("documents"), "TechyBoy Projects");
+                        electron_1.shell.openPath(defaultExportDir);
+                    },
+                },
+            ],
+        },
+        {
             label: "Help",
             submenu: [
                 {
-                    label: "CloneForge Documentation",
+                    label: "TechyBoy Documentation",
                     click: () => electron_1.shell.openExternal("https://techyapi.vercel.app/docs"),
+                },
+                {
+                    label: "Developer Profile (aqmmarshaikh)",
+                    click: () => electron_1.shell.openExternal("https://github.com/aqmmarshaikh"),
                 },
             ],
         },

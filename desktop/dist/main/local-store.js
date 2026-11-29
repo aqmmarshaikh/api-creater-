@@ -17,7 +17,7 @@ class LocalOfflineStore {
             if (!fs_1.default.existsSync(userDataDir)) {
                 fs_1.default.mkdirSync(userDataDir, { recursive: true });
             }
-            this.storePath = path_1.default.join(userDataDir, "cloneforge-offline-store.json");
+            this.storePath = path_1.default.join(userDataDir, "techyapi-offline-store.json");
         }
         return this.storePath;
     }
@@ -33,13 +33,16 @@ class LocalOfflineStore {
             else {
                 this.data = {
                     projects: [],
+                    websites: [],
+                    apis: [],
+                    schedules: [],
                     settings: {
                         theme: "dark",
-                        defaultExportDirectory: path_1.default.join(electron_1.app.getPath("documents"), "CloneForge Projects"),
+                        defaultExportDirectory: path_1.default.join(electron_1.app.getPath("documents"), "TechyBoy Projects"),
                         stealthCrawlerEnabled: true,
                         offlineModeEnabled: true,
+                        autoSaveEnabled: true,
                     },
-                    lastActiveProjectId: null,
                     cachedPreviews: {},
                 };
                 this.saveToDisk();
@@ -48,7 +51,7 @@ class LocalOfflineStore {
         }
         catch (err) {
             console.error("[LocalOfflineStore] Initialization error:", err);
-            this.data = { projects: [], settings: {} };
+            this.data = { projects: [], websites: [], apis: [], settings: {} };
         }
     }
     static saveToDisk() {
@@ -78,41 +81,66 @@ class LocalOfflineStore {
         delete this.data[key];
         return this.saveToDisk();
     }
-    static getAllProjects() {
+    static getCollection(collectionName) {
         this.initialize();
-        return Array.isArray(this.data.projects) ? this.data.projects : [];
+        return Array.isArray(this.data[collectionName]) ? this.data[collectionName] : [];
     }
-    static saveProject(project) {
+    static saveItem(collectionName, item) {
         this.initialize();
-        if (!project || !project.id)
+        if (!item || !item.id)
             return false;
-        if (!Array.isArray(this.data.projects)) {
-            this.data.projects = [];
+        if (!Array.isArray(this.data[collectionName])) {
+            this.data[collectionName] = [];
         }
-        const idx = this.data.projects.findIndex((p) => p.id === project.id);
-        const stampedProject = {
-            ...project,
+        const idx = this.data[collectionName].findIndex((x) => x.id === item.id);
+        const stampedItem = {
+            ...item,
             updatedAt: new Date().toISOString(),
             isSavedLocally: true,
         };
         if (idx !== -1) {
-            this.data.projects[idx] = stampedProject;
+            this.data[collectionName][idx] = stampedItem;
         }
         else {
-            this.data.projects.unshift(stampedProject);
+            this.data[collectionName].unshift(stampedItem);
         }
-        // Keep up to 100 recent offline projects
-        if (this.data.projects.length > 100) {
-            this.data.projects = this.data.projects.slice(0, 100);
+        // Keep up to 200 items per collection
+        if (this.data[collectionName].length > 200) {
+            this.data[collectionName] = this.data[collectionName].slice(0, 200);
         }
         return this.saveToDisk();
     }
-    static deleteProject(id) {
+    static deleteItem(collectionName, id) {
         this.initialize();
-        if (!Array.isArray(this.data.projects))
-            return true;
-        this.data.projects = this.data.projects.filter((p) => p.id !== id);
+        if (!Array.isArray(this.data[collectionName]))
+            return false;
+        this.data[collectionName] = this.data[collectionName].filter((x) => x.id !== id);
         return this.saveToDisk();
+    }
+    // Convenience methods
+    static getAllProjects() {
+        return this.getCollection("projects");
+    }
+    static saveProject(project) {
+        return this.saveItem("projects", project);
+    }
+    static deleteProject(id) {
+        return this.deleteItem("projects", id);
+    }
+    static getWebsites() {
+        return this.getCollection("websites");
+    }
+    static saveWebsite(website) {
+        return this.saveItem("websites", website);
+    }
+    static deleteWebsite(id) {
+        return this.deleteItem("websites", id);
+    }
+    static getApiKeys() {
+        return this.getCollection("apis");
+    }
+    static saveApiKey(apiKey) {
+        return this.saveItem("apis", apiKey);
     }
 }
 exports.LocalOfflineStore = LocalOfflineStore;

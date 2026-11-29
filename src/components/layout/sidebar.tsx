@@ -21,6 +21,8 @@ import {
   GitCompare,
   Clock,
   Wand2,
+  Monitor,
+  Download,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -125,6 +127,18 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
                 Developer Details
               </span>
               <ExternalLink className="h-3 w-3 opacity-60" />
+            </a>
+
+            <a
+              href="/api/v1/download-desktop"
+              className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+              title="Download TechyBoy AI Platform Native Desktop App (.exe)"
+            >
+              <span className="flex items-center gap-3">
+                <Monitor className="h-4 w-4 shrink-0 text-primary" />
+                Desktop App (.exe)
+              </span>
+              <Download className="h-3.5 w-3.5 opacity-80" />
             </a>
           </div>
         </div>

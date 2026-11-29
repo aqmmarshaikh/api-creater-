@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Menu, Search, ShieldCheck, Sun, Moon } from "lucide-react";
+import { Menu, Search, ShieldCheck, Sun, Moon, Monitor } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
 import { Badge } from "@/components/ui/badge";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { DesktopDownloadModal } from "@/components/layout/desktop-download-modal";
 
 interface TopbarProps {
   onOpenMobileMenu: () => void;
@@ -15,6 +16,17 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [commandOpen, setCommandOpen] = useState(false);
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [isDesktopNative, setIsDesktopNative] = useState(false);
+
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      ((window as any).techyApiNative || (window as any).cloneForgeNative)
+    ) {
+      setIsDesktopNative(true);
+    }
+  }, []);
 
   // Global Cmd+K / Ctrl+K keyboard shortcut handler
   useEffect(() => {
@@ -66,6 +78,23 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
             </kbd>
           </button>
 
+          {/* Desktop App Status / Download Trigger */}
+          {isDesktopNative ? (
+            <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Desktop Studio</span>
+            </div>
+          ) : (
+            <button
+              onClick={() => setDownloadModalOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 hover:bg-primary/20 hover:border-primary px-2.5 py-1 text-xs font-semibold text-primary transition-all cursor-pointer"
+              title="Download Native Windows Desktop App"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              <span>Desktop App</span>
+            </button>
+          )}
+
           {/* Theme Toggle Button */}
           <button
             onClick={toggleTheme}
@@ -96,6 +125,12 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
 
       {/* Command Palette Modal */}
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+
+      {/* Global Desktop App Download Modal */}
+      <DesktopDownloadModal
+        isOpen={downloadModalOpen}
+        onClose={() => setDownloadModalOpen(false)}
+      />
     </>
   );
 }

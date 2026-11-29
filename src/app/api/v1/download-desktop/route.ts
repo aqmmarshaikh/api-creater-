@@ -8,27 +8,31 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const publicDownloadsDir = path.join(process.cwd(), "public", "downloads");
-    const installerFile = path.join(publicDownloadsDir, "CloneForge-Setup.exe");
+    
+    // Check if any compiled Windows installer exists in public/downloads/
+    if (fs.existsSync(publicDownloadsDir)) {
+      const publicFiles = fs.readdirSync(publicDownloadsDir);
+      const exeName = publicFiles.find((f) => f.toLowerCase().endsWith(".exe"));
+      if (exeName) {
+        const fullInstallerPath = path.join(publicDownloadsDir, exeName);
+        const stat = fs.statSync(fullInstallerPath);
+        const fileStream = fs.createReadStream(fullInstallerPath);
 
-    // Check if the compiled Windows installer exists in public/downloads/
-    if (fs.existsSync(installerFile)) {
-      const stat = fs.statSync(installerFile);
-      const fileStream = fs.createReadStream(installerFile);
-
-      return new NextResponse(fileStream as any, {
-        headers: {
-          "Content-Type": "application/vnd.microsoft.portable-executable",
-          "Content-Disposition": 'attachment; filename="CloneForge-Setup-1.0.0.exe"',
-          "Content-Length": stat.size.toString(),
-        },
-      });
+        return new NextResponse(fileStream as any, {
+          headers: {
+            "Content-Type": "application/vnd.microsoft.portable-executable",
+            "Content-Disposition": `attachment; filename="${exeName}"`,
+            "Content-Length": stat.size.toString(),
+          },
+        });
+      }
     }
 
     // Check release folder
     const releaseDir = path.join(process.cwd(), "release");
     if (fs.existsSync(releaseDir)) {
       const files = fs.readdirSync(releaseDir);
-      const exeFile = files.find((f) => f.endsWith(".exe"));
+      const exeFile = files.find((f) => f.toLowerCase().endsWith(".exe"));
       if (exeFile) {
         const fullExePath = path.join(releaseDir, exeFile);
         const stat = fs.statSync(fullExePath);
@@ -44,23 +48,23 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // If binary is still generating or hosted on GitHub Releases / CDN:
+    // Informational response with download URL if binary is hosted on release CDN
     return NextResponse.json({
       success: true,
-      appName: "CloneForge AI Studio Desktop",
+      appName: "TechyBoy AI Platform Desktop Studio",
       version: "1.0.0",
       platform: "win32-x64",
-      description: "Native Desktop App for CloneForge with zero execution timeouts, offline mode, and direct folder export.",
-      downloadUrl: "https://github.com/techyboy-api/clone-forge/releases/latest/download/CloneForge-Setup.exe",
+      description: "Full Native Desktop App for the entire TechyBoy Platform with zero execution timeouts, offline mode, system tray, and direct hard-drive export.",
+      downloadUrl: "https://github.com/aqmmarshaikh/api-creater-/releases/latest/download/TechyBoy-AI-Platform-Setup.exe",
       offlineSupport: true,
       features: [
-        "Offline Mode & Local SQLite/JSON Cache",
-        "Direct Hard Drive Folder Export & 'Open in VS Code'",
-        "Zero Vercel/Cloud 60s Timeout Limits",
-        "System Tray & Native Windows Notifications",
-        "Headless Chromium Native Sandbox"
+        "Full Platform Desktop Integration (Dashboard, Websites, CloneForge, APIs, Tester)",
+        "Offline Workspace with local JSON storage in AppData",
+        "Direct Local Filesystem Export & Instant 'Open in VS Code'",
+        "Zero Cloud 60s Serverless Timeouts on Heavy Web Crawls",
+        "Windows 11 Native Fluent Header, System Tray & Toast Notifications"
       ],
-      instructions: "To run or package locally: run 'npm run electron:dev' or 'npm run electron:build'."
+      instructions: "To run locally in desktop mode: 'npm run electron:dev' | To build installer: 'npm run electron:build'."
     });
   } catch (error: any) {
     return NextResponse.json(
