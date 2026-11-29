@@ -181,11 +181,19 @@ export default function LoginPage() {
       title="Sign in to TechyBoy"
       description="Access your API keys, quotas, and developer console."
       footer={
-        <div>
-          Don&apos;t have an account?{" "}
-          <Link href="/signup" className="font-semibold text-primary hover:underline">
-            Create an account
-          </Link>
+        <div className="space-y-1 text-center">
+          <div>
+            Don&apos;t have an account?{" "}
+            <Link href="/signup" className="font-semibold text-primary hover:underline">
+              Create an account
+            </Link>
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            By continuing, you agree to our{" "}
+            <Link href="/privacy" className="underline hover:text-foreground">
+              Privacy Policy &amp; Rules
+            </Link>
+          </div>
         </div>
       }
     >

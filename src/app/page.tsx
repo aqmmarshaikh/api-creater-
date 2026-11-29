@@ -112,7 +112,10 @@ export default function HomePage() {
         <div className="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <span>© 2026 TechyBoy Platform. All rights reserved.</span>
           <div className="flex items-center gap-4">
-            <span className="font-mono text-[11px]">Firebase Project: api-creater-887ef</span>
+            <Link href="/privacy" className="hover:text-foreground transition-colors underline-offset-4 hover:underline">
+              Privacy Policy &amp; Rules
+            </Link>
+            <span className="font-mono text-[11px]">Firebase: api-creater-887ef</span>
           </div>
         </div>
       </footer>

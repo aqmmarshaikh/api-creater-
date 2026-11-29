@@ -82,6 +82,7 @@ async function createUptodownPackage() {
       name: "TechyBoy Team",
       contact: "https://github.com/aqmmarshaikh",
       website: "https://techyapi.vercel.app",
+      privacyPolicyUrl: "https://techyapi.vercel.app/privacy",
     },
     category: "Development / Utilities",
     license: "Free",

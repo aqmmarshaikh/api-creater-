@@ -109,11 +109,19 @@ export default function SignupPage() {
       title="Create your account"
       description="Start creating and managing 5-slot API keys today."
       footer={
-        <div>
-          Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-primary hover:underline">
-            Sign In
-          </Link>
+        <div className="space-y-1 text-center">
+          <div>
+            Already have an account?{" "}
+            <Link href="/login" className="font-semibold text-primary hover:underline">
+              Sign In
+            </Link>
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            By creating an account, you agree to our{" "}
+            <Link href="/privacy" className="underline hover:text-foreground">
+              Privacy Policy &amp; Rules
+            </Link>
+          </div>
         </div>
       }
     >

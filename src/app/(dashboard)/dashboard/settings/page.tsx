@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -190,6 +191,29 @@ export default function SettingsPage() {
               Sign Out
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Privacy Policy & Platform Rules */}
+      <Card className="bg-card/60 border-border/80">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Shield className="h-4 w-4 text-emerald-400" />
+            Privacy Policy &amp; Usage Rules
+          </CardTitle>
+          <CardDescription>
+            Review the rules, permitted uses, and educational guidelines for all TechyBoy features.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <p className="text-xs text-muted-foreground leading-relaxed max-w-xl">
+            Learn how to use CloneForge, Website Intelligence, and API keys responsibly. Plain English, transparent guidelines, and zero complex legalese.
+          </p>
+          <Link href="/privacy">
+            <Button variant="outline" size="sm" className="shrink-0">
+              View Privacy Policy
+            </Button>
+          </Link>
         </CardContent>
       </Card>
     </div>

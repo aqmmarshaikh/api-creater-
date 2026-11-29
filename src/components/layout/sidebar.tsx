@@ -24,6 +24,7 @@ import {
   Monitor,
   Download,
   Smartphone,
+  ShieldCheck,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -161,6 +162,18 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
               </span>
               <Download className="h-3.5 w-3.5 opacity-80" />
             </button>
+
+            <Link
+              href="/privacy"
+              onClick={onCloseMobile}
+              className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors"
+              title="Privacy Policy & Feature Usage Rules"
+            >
+              <span className="flex items-center gap-3">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
+                Privacy &amp; Rules
+              </span>
+            </Link>
           </div>
         </div>
 
