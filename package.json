@@ -2,6 +2,7 @@
   "name": "techyboy-api-platform",
   "version": "1.0.0",
   "private": true,
+  "main": "desktop/dist/main/index.js",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
@@ -10,7 +11,11 @@
     "typecheck": "tsc --noEmit",
     "test": "npx tsx tests/persistent-login.test.mjs && npx tsx tests/security-audit.test.mjs",
     "test:security": "npx tsx tests/security-audit.test.mjs",
-    "test:auth": "npx tsx tests/persistent-login.test.mjs"
+    "test:auth": "npx tsx tests/persistent-login.test.mjs",
+    "electron:compile": "tsc -p desktop/tsconfig.json",
+    "electron:dev": "tsc -p desktop/tsconfig.json && electron desktop/dist/main/index.js",
+    "electron:pack": "tsc -p desktop/tsconfig.json && electron-builder --dir",
+    "electron:build": "tsc -p desktop/tsconfig.json && electron-builder"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -36,6 +41,8 @@
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^8.57.0",
     "eslint-config-next": "^14.2.15",
     "postcss": "^8.4.47",

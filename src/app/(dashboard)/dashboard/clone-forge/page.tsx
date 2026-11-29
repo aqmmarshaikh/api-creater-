@@ -26,6 +26,13 @@ import {
   ShieldAlert,
   Maximize2,
   Minimize2,
+  Monitor,
+  HardDrive,
+  Terminal,
+  FolderDown,
+  FolderOpen,
+  X,
+  Trash2,
 } from "lucide-react";
 import { GeneratedCodebase } from "@/types/site-cloner";
 
@@ -47,6 +54,32 @@ export default function CloneForgePage() {
   const [iframeKey, setIframeKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
+
+  // Native Desktop App Integration & State
+  const [isNativeDesktop, setIsNativeDesktop] = useState(false);
+  const [nativeSystemInfo, setNativeSystemInfo] = useState<any>(null);
+  const [isExportingFolder, setIsExportingFolder] = useState(false);
+  const [exportedFolderPath, setExportedFolderPath] = useState<string | null>(null);
+  const [showDesktopDownloadModal, setShowDesktopDownloadModal] = useState(false);
+  const [offlineProjects, setOfflineProjects] = useState<any[]>([]);
+  const [showOfflineProjectsModal, setShowOfflineProjectsModal] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && (window as any).cloneForgeNative) {
+      setIsNativeDesktop(true);
+      const native = (window as any).cloneForgeNative;
+      native
+        .getSystemInfo()
+        .then((info: any) => setNativeSystemInfo(info))
+        .catch(() => {});
+      native.localStore
+        .getAllProjects()
+        .then((projects: any[]) => {
+          if (Array.isArray(projects)) setOfflineProjects(projects);
+        })
+        .catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -115,11 +148,23 @@ export default function CloneForgePage() {
       }
 
       setCodebase(data.codebase);
+      setExportedFolderPath(null);
       try {
         if (typeof window !== "undefined" && window.sessionStorage) {
           sessionStorage.setItem(`cloneforge_preview_${data.codebase.id}`, data.codebase.previewHtml);
           sessionStorage.setItem(`cloneforge_codebase_${data.codebase.id}`, JSON.stringify(data.codebase));
           sessionStorage.setItem("cloneforge_last_preview_id", data.codebase.id);
+        }
+        if (typeof window !== "undefined" && (window as any).cloneForgeNative) {
+          const native = (window as any).cloneForgeNative;
+          native.localStore.saveProject(data.codebase).catch(() => {});
+          native.showNotification(
+            "Recreation Complete!",
+            `Next.js 14 codebase for ${data.codebase.domain} is ready.`
+          );
+          native.localStore.getAllProjects().then((projects: any[]) => {
+            if (Array.isArray(projects)) setOfflineProjects(projects);
+          }).catch(() => {});
         }
       } catch (e) {}
       setSelectedFile("src/app/page.tsx");
@@ -132,6 +177,51 @@ export default function CloneForgePage() {
       clearTimeout(t3);
       setIsGenerating(false);
       setGenerationStep("");
+    }
+  };
+
+  const handleNativeExportFolder = async () => {
+    if (!codebase || typeof window === "undefined" || !(window as any).cloneForgeNative) return;
+    setIsExportingFolder(true);
+    try {
+      const result = await (window as any).cloneForgeNative.exportToFolder({
+        suggestedFolderName: codebase.domain,
+        files: codebase.files,
+        domain: codebase.domain,
+      });
+      if (result && result.success && result.path) {
+        setExportedFolderPath(result.path);
+        (window as any).cloneForgeNative.showNotification(
+          "Project Files Exported",
+          `Next.js codebase written to ${result.path}`
+        );
+      }
+    } catch (err: any) {
+      console.error("[CloneForge Native] Export error:", err);
+    } finally {
+      setIsExportingFolder(false);
+    }
+  };
+
+  const handleOpenInVsCode = async (folderPath: string) => {
+    if (typeof window === "undefined" || !(window as any).cloneForgeNative) return;
+    await (window as any).cloneForgeNative.openInVsCode(folderPath);
+  };
+
+  const handleOpenFolder = async (folderPath: string) => {
+    if (typeof window === "undefined" || !(window as any).cloneForgeNative) return;
+    await (window as any).cloneForgeNative.openFolder(folderPath);
+  };
+
+  const handleDeleteOfflineProject = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (typeof window === "undefined" || !(window as any).cloneForgeNative) return;
+    try {
+      await (window as any).cloneForgeNative.localStore.deleteProject(id);
+      const updated = await (window as any).cloneForgeNative.localStore.getAllProjects();
+      if (Array.isArray(updated)) setOfflineProjects(updated);
+    } catch (err) {
+      console.error("Failed to delete offline project:", err);
     }
   };
 
@@ -207,11 +297,23 @@ export default function CloneForgePage() {
   return (
     <div className="min-h-full space-y-6 pb-12">
       {/* Page Header */}
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary mb-2">
-            <Wand2 className="h-3.5 w-3.5" />
-            <span>Single-Page Reverse-Engineering Replicator</span>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              <Wand2 className="h-3.5 w-3.5" />
+              <span>Single-Page Reverse-Engineering Replicator</span>
+            </div>
+            {isNativeDesktop ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Desktop Edition • Local Sandbox</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-400">
+                <span>Web Cloud Edition</span>
+              </span>
+            )}
           </div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
             CloneForge AI Studio
@@ -219,6 +321,29 @@ export default function CloneForgePage() {
           <p className="text-sm text-muted-foreground max-w-3xl mt-1">
             Provide any single page link. Our engine extracts its exact design tokens, typography, SVGs, and DOM hierarchy, then synthesizes a full Next.js 14 codebase that you can test live on localhost before downloading as a ready-to-run .ZIP.
           </p>
+        </div>
+
+        {/* Desktop Edition Quick Access / Download Banner */}
+        <div className="flex items-center gap-2.5 self-start md:self-auto shrink-0">
+          {isNativeDesktop ? (
+            <button
+              type="button"
+              onClick={() => setShowOfflineProjectsModal(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-secondary transition-colors"
+            >
+              <HardDrive className="h-4 w-4 text-primary" />
+              <span>Offline Workspace ({offlineProjects.length})</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowDesktopDownloadModal(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-primary/40 bg-gradient-to-r from-primary/15 via-primary/10 to-indigo-500/15 px-4 py-2 text-xs font-bold text-foreground shadow-sm hover:border-primary transition-all group"
+            >
+              <Monitor className="h-4 w-4 text-primary group-hover:scale-110 transition-transform" />
+              <span>Download Desktop App (.exe)</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -408,6 +533,29 @@ export default function CloneForgePage() {
                 <span>Run / Test on Localhost</span>
               </button>
 
+              {/* Native Desktop Export to Folder Button */}
+              {isNativeDesktop && (
+                <button
+                  type="button"
+                  onClick={handleNativeExportFolder}
+                  disabled={isExportingFolder}
+                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-400 shadow-sm hover:bg-emerald-500/20 transition-colors cursor-pointer disabled:opacity-60"
+                  title="Directly write all synthesized Next.js project files to any local folder on your computer"
+                >
+                  {isExportingFolder ? (
+                    <>
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
+                      <span>Writing Files...</span>
+                    </>
+                  ) : (
+                    <>
+                      <FolderDown className="h-4 w-4 text-emerald-400" />
+                      <span>Export to Folder</span>
+                    </>
+                  )}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleDownloadZip}
@@ -428,6 +576,37 @@ export default function CloneForgePage() {
               </button>
             </div>
           </div>
+
+          {/* Native Desktop Export Success Banner */}
+          {exportedFolderPath && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 text-emerald-400 min-w-0">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span className="font-semibold shrink-0">Exported to Folder:</span>
+                <span className="truncate font-mono text-[11px] bg-black/40 px-2 py-0.5 rounded border border-emerald-500/20 text-foreground">
+                  {exportedFolderPath}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleOpenInVsCode(exportedFolderPath)}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+                >
+                  <Terminal className="h-3.5 w-3.5" />
+                  <span>Open in VS Code</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenFolder(exportedFolderPath)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span>Show in Explorer</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Tab Navigation & Viewport Controls */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-2 gap-3">
@@ -823,6 +1002,185 @@ export default function CloneForgePage() {
                 className="w-full h-full border-0"
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Desktop App Download Modal */}
+      {showDesktopDownloadModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="relative w-full max-w-xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setShowDesktopDownloadModal(false)}
+              className="absolute top-4 right-4 rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-indigo-600 text-primary-foreground shadow-lg shadow-primary/20">
+                <Monitor className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-foreground">
+                  CloneForge AI Studio — Desktop App
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Native Windows 10/11 64-Bit Desktop Experience
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed mb-4">
+              Get the full power of CloneForge running directly on your machine with native hardware acceleration, local storage, and zero cloud timeouts.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+              <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Clock className="h-4 w-4 text-emerald-400" />
+                  <span>Zero 60s Timeout Limits</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Crawl heavy SPAs (Nike, Stripe) as long as needed. No Vercel cloud limits.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <HardDrive className="h-4 w-4 text-primary" />
+                  <span>100% Offline Workspace</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Access and export all your past cloned projects without internet.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Terminal className="h-4 w-4 text-indigo-400" />
+                  <span>One-Click VS Code Launch</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Direct filesystem export to any folder & instant <code className="font-mono text-[10px]">code .</code> command.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Sparkles className="h-4 w-4 text-amber-400" />
+                  <span>System Tray & Native Alerts</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Background execution with native Windows toast notifications on completion.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-3">
+              <a
+                href="/api/v1/download-desktop"
+                className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-xs font-bold text-primary-foreground shadow-md hover:opacity-90 transition-opacity"
+              >
+                <Download className="h-4 w-4" />
+                <span>Download for Windows (.exe)</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowDesktopDownloadModal(false)}
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-border px-4 py-3 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+              >
+                Maybe Later
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Offline Projects Modal */}
+      {showOfflineProjectsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="relative w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl max-h-[85vh] flex flex-col">
+            <button
+              type="button"
+              onClick={() => setShowOfflineProjectsModal(false)}
+              className="absolute top-4 right-4 rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <HardDrive className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-foreground">
+                  Offline Workspace Projects
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Locally cached Next.js projects available anytime without internet
+                </p>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1 my-2">
+              {offlineProjects.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
+                  <HardDrive className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
+                  <p className="font-semibold text-foreground">No offline projects stored yet</p>
+                  <p className="mt-1">Recreate any website and it will automatically be saved to your local offline drive.</p>
+                </div>
+              ) : (
+                offlineProjects.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/30 p-3 hover:bg-secondary/60 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-xs text-foreground truncate">{p.domain}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {p.timestamp ? new Date(p.timestamp).toLocaleDateString() : "Saved"}{" "}
+                        • {p.stats?.totalFiles || Object.keys(p.files || {}).length} files
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCodebase(p);
+                          setSelectedFile("src/app/page.tsx");
+                          setActiveTab("preview");
+                          setShowOfflineProjectsModal(false);
+                        }}
+                        className="rounded-lg bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                      >
+                        Load into Studio
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteOfflineProject(p.id, e)}
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-red-500/10 hover:text-red-400 transition-colors"
+                        title="Delete from offline store"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-border flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowOfflineProjectsModal(false)}
+                className="rounded-lg bg-secondary px-4 py-2 text-xs font-semibold text-foreground hover:bg-secondary/80 transition-colors"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

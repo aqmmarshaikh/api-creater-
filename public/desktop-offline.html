@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CloneForge AI Studio — Offline Workspace</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #090d16;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .badge-offline {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fbbf24;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #fbbf24;
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    main {
+      flex: 1;
+      max-width: 1000px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 24px;
+    }
+    .hero {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 32px;
+    }
+    .hero h1 { font-size: 20px; font-weight: 700; color: #f8fafc; margin-bottom: 8px; }
+    .hero p { font-size: 13px; color: #94a3b8; line-height: 1.5; }
+    .projects-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .projects-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .project-card {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 18px;
+      transition: all 0.2s;
+    }
+    .project-card:hover {
+      border-color: #3b82f6;
+      transform: translateY(-2px);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      text-decoration: none;
+    }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-outline { background: #1e293b; color: #f8fafc; border-color: #334155; }
+    .btn-outline:hover { background: #334155; }
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      background: #0f172a;
+      border: 1px dashed #334155;
+      border-radius: 14px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div style="font-size: 20px;">⚡</div>
+      <h2 style="font-size: 16px; font-weight: 700;">CloneForge Native Desktop</h2>
+    </div>
+    <div class="badge-offline">
+      <span class="dot"></span>
+      Offline Mode Active
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Desktop Offline Workspace</h1>
+      <p>
+        No active internet connection was detected. All locally saved codebases, designs, and extracted Next.js projects remain fully accessible, viewable, and exportable on your machine. Once reconnected to the internet, online harvesting will automatically resume.
+      </p>
+      <div style="margin-top: 16px; display: flex; gap: 10px;">
+        <button id="retry-btn" class="btn btn-primary" onclick="window.location.reload()">
+          🔄 Re-check Connection
+        </button>
+      </div>
+    </div>
+
+    <div class="projects-header">
+      <h3 style="font-size: 16px; font-weight: 600;">Locally Stored Projects</h3>
+      <span id="projects-count" style="font-size: 12px; color: #94a3b8;">0 saved</span>
+    </div>
+
+    <div id="projects-container" class="projects-grid">
+      <!-- Populated dynamically via window.cloneForgeNative.localStore -->
+    </div>
+  </main>
+
+  <script>
+    async function loadOfflineProjects() {
+      const container = document.getElementById('projects-container');
+      const countEl = document.getElementById('projects-count');
+      
+      if (!window.cloneForgeNative) {
+        container.innerHTML = '<div class="empty-state">Running in browser preview mode. Native desktop APIs are inactive.</div>';
+        return;
+      }
+
+      try {
+        const projects = await window.cloneForgeNative.localStore.getAllProjects();
+        countEl.textContent = `${projects.length} saved`;
+
+        if (!projects || projects.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state" style="grid-column: 1 / -1;">
+              <div style="font-size: 32px; margin-bottom: 8px;">📁</div>
+              <h4 style="color: #f8fafc; margin-bottom: 6px;">No Offline Projects Yet</h4>
+              <p style="font-size: 12px;">Synthesized websites will automatically be cached here for 100% offline access.</p>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = projects.map(p => `
+          <div class="project-card">
+            <h4 style="font-size: 14px; font-weight: 600; color: #f8fafc; margin-bottom: 4px;">${p.domain || 'Cloned Website'}</h4>
+            <p style="font-size: 11px; color: #94a3b8; margin-bottom: 12px;">${p.title || p.url || ''}</p>
+            <div style="display: flex; gap: 8px; justify-content: flex-end;">
+              <button class="btn btn-outline" onclick="exportProject('${p.id}')">Export Folder</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        container.innerHTML = `<div class="empty-state">Error loading local projects: ${err.message}</div>`;
+      }
+    }
+
+    async function exportProject(id) {
+      if (!window.cloneForgeNative) return;
+      const projects = await window.cloneForgeNative.localStore.getAllProjects();
+      const project = projects.find(p => p.id === id);
+      if (project && project.files) {
+        const res = await window.cloneForgeNative.exportToFolder({
+          suggestedFolderName: project.domain,
+          files: project.files,
+          domain: project.domain
+        });
+        if (res.success) {
+          window.cloneForgeNative.showNotification('Project Exported', `Saved to ${res.path}`);
+        }
+      }
+    }
+
+    // Auto-reconnect when network status changes to online
+    window.addEventListener('online', () => {
+      window.location.reload();
+    });
+
+    document.addEventListener('DOMContentLoaded', loadOfflineProjects);
+  </script>
+</body>
+</html>

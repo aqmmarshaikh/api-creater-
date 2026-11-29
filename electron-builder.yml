@@ -1,0 +1,37 @@
+appId: com.techyboy.cloneforge
+productName: CloneForge AI Studio
+copyright: Copyright © 2026 Techyboy Platform Inc.
+directories:
+  output: release
+  buildResources: build
+files:
+  - "desktop/**/*"
+  - "public/**/*"
+  - "package.json"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: public/favicon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: CloneForge AI Studio
+  uninstallDisplayName: CloneForge AI Studio
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.developer-tools
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
