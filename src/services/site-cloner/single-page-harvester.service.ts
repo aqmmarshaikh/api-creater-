@@ -168,23 +168,55 @@ export class SinglePageHarvesterService {
     };
 
     if (!browserHydrated || checkIsUnhydratedSpa(html)) {
+      // Tier 2A: High-Speed Headless Cloud Pre-renderer via Jina AI (renders full JS DOM, no rate limit)
       try {
-        console.log(`[SinglePageHarvester] Invoking Cloud Pre-renderer with deep scroll & hydration for ${cleanUrl}...`);
-        const prerenderApi = `https://api.microlink.io/?url=${encodeURIComponent(cleanUrl)}&prerender=true&scroll=footer&waitForTimeout=2500&data.html.selector=html&data.html.type=html`;
-        const cloudRes = await fetch(prerenderApi, {
-          signal: AbortSignal.timeout(20000),
+        console.log(`[SinglePageHarvester] Invoking Jina AI Headless Cloud Pre-renderer for ${cleanUrl}...`);
+        const jinaApi = `https://r.jina.ai/${cleanUrl}`;
+        const jinaRes = await fetch(jinaApi, {
+          headers: {
+            "X-Return-Format": "html",
+            "X-Target-Selector": "html",
+            "X-Wait-For-Selector": "body",
+          },
+          signal: AbortSignal.timeout(22000),
         });
-        if (cloudRes.ok) {
-          const cloudData = await cloudRes.json();
-          const fullRenderedHtml = cloudData?.data?.html;
-          if (fullRenderedHtml && fullRenderedHtml.length > 500) {
-            html = fullRenderedHtml;
+        if (jinaRes.ok) {
+          const renderedHtml = await jinaRes.text();
+          if (
+            renderedHtml &&
+            renderedHtml.length > 500 &&
+            !renderedHtml.includes("ERATE") &&
+            !checkIsUnhydratedSpa(renderedHtml)
+          ) {
+            html = renderedHtml;
             browserHydrated = true;
-            console.log(`[SinglePageHarvester] Cloud Pre-renderer deeply hydrated ${cleanUrl} (${fullRenderedHtml.length} bytes full DOM).`);
+            console.log(`[SinglePageHarvester] Jina AI Headless Pre-renderer deeply hydrated ${cleanUrl} (${renderedHtml.length} bytes full DOM).`);
           }
         }
-      } catch (cloudErr: any) {
-        console.warn(`[SinglePageHarvester] Cloud Pre-renderer deep hydration note: ${cloudErr?.message}`);
+      } catch (jinaErr: any) {
+        console.warn(`[SinglePageHarvester] Jina AI Pre-renderer note: ${jinaErr?.message}`);
+      }
+
+      // Tier 2B: Fallback to Microlink if Jina AI didn't hydrate
+      if (!browserHydrated || checkIsUnhydratedSpa(html)) {
+        try {
+          console.log(`[SinglePageHarvester] Invoking Microlink Cloud Pre-renderer for ${cleanUrl}...`);
+          const prerenderApi = `https://api.microlink.io/?url=${encodeURIComponent(cleanUrl)}&prerender=true&scroll=footer&waitForTimeout=2500&data.html.selector=html&data.html.type=html`;
+          const cloudRes = await fetch(prerenderApi, {
+            signal: AbortSignal.timeout(20000),
+          });
+          if (cloudRes.ok) {
+            const cloudData = await cloudRes.json();
+            const fullRenderedHtml = cloudData?.data?.html;
+            if (fullRenderedHtml && fullRenderedHtml.length > 500 && !checkIsUnhydratedSpa(fullRenderedHtml)) {
+              html = fullRenderedHtml;
+              browserHydrated = true;
+              console.log(`[SinglePageHarvester] Microlink deeply hydrated ${cleanUrl} (${fullRenderedHtml.length} bytes full DOM).`);
+            }
+          }
+        } catch (cloudErr: any) {
+          console.warn(`[SinglePageHarvester] Microlink deep hydration note: ${cloudErr?.message}`);
+        }
       }
     }
 
@@ -512,8 +544,11 @@ export class SinglePageHarvesterService {
     const inlineBodyScripts: string[] = [];
     const trackerPattern =
       /google-analytics|googletagmanager|googlesyndication|adsense|pagead|doubleclick|connect\.facebook\.net|clarity\.ms|hotjar|segment\.io|heapanalytics|datadoghq|sentry\.io|gtag|dataLayer|beacon|cdn-cgi|zaraz|challenge-platform|__CF\$cv\$params|_cf_chl_opt|llvpn|popads|propellerads|adsterra|monetag|adnxs|adservice|adserver|adroll|outbrain|taboola|criteo|yandex|metrika|histats|clevertap|mixpanel|redditstatic|akamai|sensor|dWyJ8q/i;
+    const isPreservedUiPlugin = (src: string) => {
+      return /swiper|bootstrap|jquery|popper|slick|owl\.carousel|magnific|isotope|aos|wow/i.test(src);
+    };
     const spaFrameworkChunkPattern =
-      /_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|dist\/.*\.js|build\/.*\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|main(\.[a-z0-9_-]+)?\.js|app(\.[a-z0-9_-]+)?\.js|index(\.[a-z0-9_-]+)?\.js|vendor\.|nes-nike/i;
+      /_next\/static\/|_nuxt\/|runtime[-._a-zA-Z0-9]*\.js|polyfills[-._a-zA-Z0-9]*\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|dist\/.*\.js|build\/.*\.js|rsrc\.php|fbcdn\.net|cdninstagram\.com|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk[-._a-zA-Z0-9]*\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|\/(?:main|app|index|vendor)[-._a-zA-Z0-9]*\.js|vite|webpack|nes-nike/i;
 
     // Detect domain-lock, anti-mirror, or framebusting scripts that attempt to blank out or navigate away
     const isDomainLockOrFramebuster = (code: string) => {
@@ -562,7 +597,7 @@ export class SinglePageHarvesterService {
         if (
           absSrc.startsWith("http") &&
           !trackerPattern.test(absSrc) &&
-          !spaFrameworkChunkPattern.test(absSrc)
+          (isPreservedUiPlugin(absSrc) || !spaFrameworkChunkPattern.test(absSrc))
         ) {
           if (!clientScripts.includes(absSrc)) {
             clientScripts.push(absSrc);
@@ -586,7 +621,16 @@ export class SinglePageHarvesterService {
           code.includes("ReactDOM") ||
           code.includes("hydrateRoot") ||
           code.includes(".hydrate(") ||
-          code.includes("createRoot");
+          code.includes("createRoot") ||
+          code.includes("webpackChunk") ||
+          code.includes("__webpack") ||
+          code.includes("import.meta") ||
+          code.includes("createApp") ||
+          code.includes("bootstrapApplication") ||
+          code.includes("defineComponent") ||
+          /\bimport\s+/.test(code) ||
+          /\bimport\(/.test(code) ||
+          /\bexport\s+/.test(code);
         if (
           code &&
           !trackerPattern.test(code) &&
@@ -618,8 +662,8 @@ export class SinglePageHarvesterService {
         initialRawHtml.includes("magazine"))
     );
 
-    // Remove script tags, telemetry & dev overlays from DOM before extracting JSX
-    $("script, noscript, iframe, #webpack-dev-server-client-overlay").remove();
+    // Remove script tags, telemetry, modulepreloads & dev overlays from DOM before extracting JSX
+    $("script, noscript, iframe, link[rel*='modulepreload'], link[rel*='preload'][as='script'], #webpack-dev-server-client-overlay").remove();
 
     const $header = $("header, nav, [role='banner'], [class*='header'], [class*='nav']").first();
     const $footer = $("footer, [role='contentinfo'], [class*='footer']").last();

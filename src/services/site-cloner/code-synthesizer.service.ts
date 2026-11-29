@@ -315,7 +315,11 @@ export default function RecreatedPage() {
 
     // Head scripts vs Body scripts for 100% preservation of execution timing & syntax
     const isExcludedFrameworkBundle = (src: string) => {
-      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/|_nuxt\/|runtime(\.[a-z0-9_-]+)?\.js|polyfills(\.[a-z0-9_-]+)?\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|dist\/.*\.js|build\/.*\.js|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|main(\.[a-z0-9_-]+)?\.js|app(\.[a-z0-9_-]+)?\.js|index(\.[a-z0-9_-]+)?\.js|vendor\.|nes-nike|google-analytics|googletagmanager|adsense|doubleclick|clarity\.ms|hotjar|segment\.io|sentry\.io|beacon|clevertap|mixpanel|redditstatic|akamai|sensor|dWyJ8q/i.test(src);
+      // Preserve interactive UI plugins (carousels, tooltips, modals)
+      if (/swiper|bootstrap|jquery|popper|slick|owl\.carousel|magnific|isotope|aos|wow/i.test(src)) {
+        return false;
+      }
+      return /rsrc\.php|fbcdn\.net|cdninstagram\.com|_next\/static\/|_nuxt\/|runtime[-._a-zA-Z0-9]*\.js|polyfills[-._a-zA-Z0-9]*\.js|livewire(\.min)?\.js|vendor-livewire|livewire-turbo|turbolinks|stimulus(\.min)?\.js|assets\/.*\.js|static\/.*\.js|dist\/.*\.js|build\/.*\.js|react(-dom)?(\.production)?(\.min|\.development)?\.js|clientBundle|chunk[-._a-zA-Z0-9]*\.js|\.chunk\.|bundle(\.[a-z0-9_-]+)?\.js|\/(?:main|app|index|vendor)[-._a-zA-Z0-9]*\.js|vite|webpack|nes-nike|google-analytics|googletagmanager|adsense|doubleclick|clarity\.ms|hotjar|segment\.io|sentry\.io|beacon|clevertap|mixpanel|redditstatic|akamai|sensor|dWyJ8q/i.test(src);
     };
     const headScripts = (blueprint.headScripts && blueprint.headScripts.length > 0
       ? blueprint.headScripts
@@ -332,8 +336,31 @@ export default function RecreatedPage() {
       .map((src) => `<script src="${src}"></script>`)
       .join("\n  ");
 
+    const isSafeInlineScript = (code: string) => {
+      if (!code || code.length > 50000) return false;
+      if (
+        code.includes("ReactDOM") ||
+        code.includes("hydrateRoot") ||
+        code.includes("createRoot") ||
+        code.includes(".hydrate(") ||
+        code.includes("mixpanel") ||
+        code.includes("webpackChunk") ||
+        code.includes("__webpack") ||
+        code.includes("import.meta") ||
+        code.includes("createApp") ||
+        code.includes("bootstrapApplication") ||
+        code.includes("defineComponent") ||
+        /\bimport\s+/.test(code) ||
+        /\bimport\(/.test(code) ||
+        /\bexport\s+/.test(code)
+      ) {
+        return false;
+      }
+      return true;
+    };
+
     const inlineHeadScriptTagsForPreview = (blueprint.inlineHeadScripts || [])
-      .filter((code) => !code.includes("ReactDOM") && !code.includes("hydrateRoot") && !code.includes("mixpanel"))
+      .filter(isSafeInlineScript)
       .map((code) => `<script>\ntry {\n${code.replace(/<\/script/gi, '<\\/script')}\n} catch(e) {}\n</script>`)
       .join("\n  ");
 
@@ -342,7 +369,7 @@ export default function RecreatedPage() {
         ? blueprint.inlineBodyScripts
         : (blueprint.inlineHeadScripts && blueprint.inlineHeadScripts.length > 0 ? [] : (blueprint.inlineScripts || []))
     )
-      .filter((code) => !code.includes("ReactDOM") && !code.includes("hydrateRoot") && !code.includes("mixpanel"))
+      .filter(isSafeInlineScript)
       .map((code) => `<script>\ntry {\n${code.replace(/<\/script/gi, '<\\/script')}\n} catch(e) {}\n</script>`)
       .join("\n  ");
 
@@ -419,6 +446,52 @@ export default function RecreatedPage() {
       };
     } catch(e) {}
 
+    // 1.3 DOM Shield: Protect rendered containers from being wiped by hydration crashes or error boundaries
+    try {
+      var _protectContainer = function(container) {
+        if (!container) return;
+        var _initialChildCount = container.children.length;
+        if (_initialChildCount > 0) {
+          var _origInnerHTMLDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML') || {};
+          var _origInnerHTMLSet = _origInnerHTMLDesc.set;
+          if (_origInnerHTMLSet) {
+            Object.defineProperty(container, 'innerHTML', {
+              set: function(val) {
+                if ((!val || val.trim().length === 0) && container.children.length > 0) {
+                  console.warn('[CloneForge DOM Shield] Blocked attempt to wipe rendered container innerHTML');
+                  return;
+                }
+                return _origInnerHTMLSet.call(container, val);
+              },
+              get: function() {
+                return _origInnerHTMLDesc.get ? _origInnerHTMLDesc.get.call(container) : '';
+              },
+              configurable: true
+            });
+          }
+          var _origReplaceChildren = container.replaceChildren;
+          if (_origReplaceChildren) {
+            container.replaceChildren = function() {
+              if (arguments.length === 0 && container.children.length > 0) {
+                console.warn('[CloneForge DOM Shield] Blocked attempt to replaceChildren with empty');
+                return;
+              }
+              return _origReplaceChildren.apply(container, arguments);
+            };
+          }
+        }
+      };
+
+      var _shieldRoots = function() {
+        var roots = document.querySelectorAll('#root, #app, #__next, app-root, [role="main"], main');
+        for (var r = 0; r < roots.length; r++) {
+          _protectContainer(roots[r]);
+        }
+      };
+      _shieldRoots();
+      document.addEventListener('DOMContentLoaded', _shieldRoots);
+    } catch(e) {}
+
     // 2. Safe top / parent window spoofing
     try {
       Object.defineProperty(window, 'top', { get: function() { return window.self; }, set: function() {} });
@@ -490,9 +563,73 @@ export default function RecreatedPage() {
     window.addEventListener('unhandledrejection', function(e) {
       e.stopImmediatePropagation();
     }, { capture: true });
+    // 7. Active Viewport Overlay Buster: dynamically detect and remove full-screen white curtains or stuck backdrops
+    function _cfBustOverlays() {
+      try {
+        var elements = document.querySelectorAll('div, section, aside, span');
+        for (var i = 0; i < elements.length; i++) {
+          var el = elements[i];
+          if (el.id === 'cloneforge-scope-modal' || (el.closest && el.closest('#cloneforge-scope-modal'))) continue;
+          
+          var style = window.getComputedStyle(el);
+          if (style.position === 'fixed' || style.position === 'absolute') {
+            var rect = el.getBoundingClientRect();
+            if (rect.width >= window.innerWidth * 0.75 && rect.height >= window.innerHeight * 0.75) {
+              var zIndex = parseInt(style.zIndex, 10);
+              var bg = style.backgroundColor;
+              var isWhiteOrOpaque = bg.indexOf('255, 255, 255') !== -1 || bg === '#ffffff' || bg === '#fff' || bg === 'white';
+              var hasLoaderClass = (el.className || '').match(/load|pre|splash|curtain|overlay|fade|backdrop|modal/i) || (el.id || '').match(/load|pre|splash|curtain|overlay|fade|backdrop|modal/i);
+              
+              var headings = el.querySelectorAll('h1, h2, h3, nav, header, article, form, [role="main"]');
+              if (headings.length === 0 && (zIndex >= 5 || isWhiteOrOpaque || hasLoaderClass)) {
+                el.style.setProperty('display', 'none', 'important');
+                el.remove();
+              }
+            }
+          }
+        }
+
+        // Force top-level content containers fully visible
+        var wrappers = document.querySelectorAll('#root, #app, #__next, app-root, main, #main, #content, #wrapper, #page-wrapper, .site-wrapper, .page-wrapper, #main-wrapper, .main-wrapper, .main-content');
+        for (var w = 0; w < wrappers.length; w++) {
+          wrappers[w].style.setProperty('display', 'block', 'important');
+          wrappers[w].style.setProperty('opacity', '1', 'important');
+          wrappers[w].style.setProperty('visibility', 'visible', 'important');
+        }
+
+        // Unhide animated elements that got stuck at opacity: 0
+        var hiddenEls = document.querySelectorAll('[data-aos], .wow, .reveal, [class*="animate-"], [style*="opacity: 0"], [style*="opacity:0"]');
+        for (var h = 0; h < hiddenEls.length; h++) {
+          hiddenEls[h].style.setProperty('opacity', '1', 'important');
+          hiddenEls[h].style.setProperty('visibility', 'visible', 'important');
+        }
+
+        if (document.body) {
+          document.body.classList.remove('loading', 'preloader-active', 'overflow-hidden', 'modal-open');
+          document.body.style.opacity = '1';
+          document.body.style.visibility = 'visible';
+          document.body.style.display = 'block';
+        }
+        if (document.documentElement) {
+          document.documentElement.classList.remove('loading', 'preloader-active', 'overflow-hidden');
+          document.documentElement.style.opacity = '1';
+          document.documentElement.style.visibility = 'visible';
+          document.documentElement.style.display = 'block';
+        }
+      } catch(e) {}
+    }
+    window.addEventListener('DOMContentLoaded', _cfBustOverlays);
+    window.addEventListener('load', _cfBustOverlays);
+    setTimeout(_cfBustOverlays, 50);
+    setTimeout(_cfBustOverlays, 150);
+    setTimeout(_cfBustOverlays, 400);
+    setTimeout(_cfBustOverlays, 1000);
+    setTimeout(_cfBustOverlays, 2500);
   </script>
   ${headLinkTagsForPreview}
   <style>
+    ${inlinedStylesForPreview}
+
     /* CloneForge Safety Overrides: Ensure DOM is always visible & full height */
     html, body {
       display: block !important;
@@ -501,18 +638,39 @@ export default function RecreatedPage() {
       height: 100% !important;
       min-height: 100% !important;
     }
-    /* Preloader & Splash Screen Neutralizer (eliminates stuck white loading overlays) */
+
+    /* Top-level Page Containers: Force fully visible and full opacity */
+    #root, #app, #__next, app-root, main, #main, #content, #wrapper, #page-wrapper, .site-wrapper, .page-wrapper, #main-wrapper, .main-wrapper, .main-content {
+      display: block !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+    }
+
+    /* Preloader, Splash Screen & Blocking Overlay Neutralizer */
     #preloader, .preloader, #loader, .loader, #loading, .loading-overlay, .spinner-wrapper,
+    .pre-loader, #site-loader, .site-loader, .loader-wrapper, #loader-wrapper, .se-pre-con,
+    .page-loading, #page-loading, .preloader-wrap, .page-preloader, .site-preloader,
     [class*='preloader'], [id*='preloader'],
+    [class*='pre-loader'], [id*='pre-loader'],
     [class*='loading-screen'], [id*='loading-screen'],
     [class*='splash-screen'], [id*='splash-screen'],
-    [class*='page-loader'], [id*='page-loader'] {
+    [class*='page-loader'], [id*='page-loader'],
+    [class*='loader-wrapper'], [id*='loader-wrapper'],
+    .modal-backdrop, .overlay-backdrop {
       display: none !important;
       visibility: hidden !important;
       opacity: 0 !important;
       pointer-events: none !important;
     }
-    ${inlinedStylesForPreview}
+
+    /* Animation & Scroll-Reveal Visibility Overrides: Force all animated elements visible */
+    [data-aos], .wow, .reveal, .fade-in, [class*='reveal'], [class*='fade-in'], [class*='animate-'],
+    [class*='aos-init'], [data-wow-delay], [data-sr-id], [style*='opacity: 0'], [style*='opacity:0'] {
+      opacity: 1 !important;
+      visibility: visible !important;
+      transform: none !important;
+      transition: none !important;
+    }
   </style>
   ${headScriptTagsForPreview}
   ${inlineHeadScriptTagsForPreview}

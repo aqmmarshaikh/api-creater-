@@ -244,3 +244,74 @@ test("CloneForge AI: Lazy-loaded image promotion and background URL resolution",
   assert.equal($("img").first().attr("loading"), undefined, "loading attribute should be removed for eager rendering");
 });
 
+test("CloneForge AI: Preview DOM Shield, ES module filtering & container visibility overrides", async () => {
+  const mockBlueprint = {
+    url: "https://spa-example.com/",
+    domain: "spa-example.com",
+    title: "Modern SPA Application",
+    description: "High-performance reactive single-page app.",
+    designTokens: {
+      primaryColor: "#0284c7",
+      secondaryColor: "#059669",
+      accentColor: "#6366f1",
+      backgroundColor: "#ffffff",
+      textColor: "#0f172a",
+      fontFamily: "Inter, sans-serif",
+      borderRadius: "0.5rem",
+      palette: ["#0284c7", "#059669"],
+    },
+    sections: [],
+    extractedSvgs: [],
+    customStyles: [".hero { background: white; }"],
+    headLinks: [],
+    // Client scripts with Vite/React framework chunks that would cause "Cannot use import statement"
+    headScripts: [
+      "https://spa-example.com/assets/main-21w4XIm1.js",
+      "https://spa-example.com/assets/vendor-react-whvQohZn.js",
+      "https://cdn.example.com/jquery.min.js",
+    ],
+    bodyScripts: [
+      "https://spa-example.com/assets/app-entry.js",
+      "https://cdn.example.com/swiper-bundle.min.js",
+    ],
+    inlineHeadScripts: [
+      "import('/assets/main-21w4XIm1.js');",
+      "window.dataLayer = window.dataLayer || [];",
+      "ReactDOM.hydrateRoot(document.getElementById('root'), <App />);",
+    ],
+    inlineBodyScripts: [
+      "export const config = { active: true };",
+      "console.log('Safe inline script');",
+    ],
+    bodyHtml: '<div id="root"><div class="spa-content"><h1>Hydrated Application</h1></div></div>',
+    mainHtml: '<div class="spa-content"><h1>Hydrated Application</h1></div>',
+  };
+
+  const codebase = await CodeSynthesizerService.synthesize(mockBlueprint);
+  const preview = codebase.previewHtml;
+
+  // 1. Verify Vite/Webpack/React ES module bundles are completely excluded from preview
+  assert.equal(preview.includes("main-21w4XIm1.js"), false, "Vite main module must be excluded from preview scripts");
+  assert.equal(preview.includes("vendor-react-whvQohZn.js"), false, "React vendor bundle must be excluded from preview scripts");
+  assert.equal(preview.includes("app-entry.js"), false, "App entry chunk must be excluded from preview scripts");
+
+  // 2. Safe third-party utility scripts (jQuery, Swiper) must be preserved
+  assert.equal(preview.includes("jquery.min.js"), true, "jQuery must be preserved for interactions");
+  assert.equal(preview.includes("swiper-bundle.min.js"), true, "Swiper must be preserved for carousels");
+
+  // 3. Verify unsafe inline scripts with import, export, and ReactDOM are stripped
+  assert.equal(preview.includes("import('/assets/main"), false, "Inline dynamic import must be stripped to prevent SyntaxError");
+  assert.equal(preview.includes("ReactDOM.hydrateRoot"), false, "Inline React hydration must be stripped to prevent hydration wipe");
+  assert.equal(preview.includes("export const config"), false, "Inline export statement must be stripped to prevent SyntaxError");
+  assert.equal(preview.includes("Safe inline script"), true, "Safe inline script should be preserved");
+
+  // 4. Verify DOM Shield is injected into preview
+  assert.equal(preview.includes("[CloneForge DOM Shield]"), true, "DOM Shield must be present to prevent container wiping");
+  assert.equal(preview.includes("_protectContainer"), true, "Container protection function must be present");
+
+  // 5. Verify Container Visibility Overrides are present in CSS
+  assert.equal(preview.includes("#root, #app, #__next"), true, "Top-level SPA roots must have explicit display & opacity overrides");
+  assert.equal(preview.includes("[data-aos], .wow, .reveal"), true, "Scroll-reveal animation overrides must be present");
+});
+
+
