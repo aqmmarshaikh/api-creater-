@@ -100,6 +100,7 @@ export function DesktopDownloadModal({ isOpen, onClose }: DesktopDownloadModalPr
         <div className="flex flex-col sm:flex-row items-center gap-3">
           <a
             href="/api/v1/download-desktop"
+            download="TechyBoy-AI-Platform-Setup.exe"
             className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-xs font-bold text-primary-foreground shadow-md hover:opacity-90 transition-opacity"
           >
             <Download className="h-4 w-4" />

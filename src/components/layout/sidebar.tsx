@@ -131,6 +131,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
 
             <a
               href="/api/v1/download-desktop"
+              download="TechyBoy-AI-Platform-Setup.exe"
               className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 transition-colors cursor-pointer"
               title="Download TechyBoy AI Platform Native Desktop App (.exe)"
             >
