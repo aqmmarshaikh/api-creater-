@@ -35,7 +35,7 @@
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE"
       ],
-      "sizeBytes": 614467
+      "sizeBytes": 3303190
     },
     "iosWeb": {
       "url": "https://techyapi.vercel.app/dashboard",
