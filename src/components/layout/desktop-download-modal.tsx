@@ -1,15 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   Monitor,
   Clock,
   HardDrive,
   Terminal,
-  Sparkles,
   Download,
   X,
-  CheckCircle2,
   Cpu,
 } from "lucide-react";
 
@@ -19,21 +18,44 @@ interface DesktopDownloadModalProps {
 }
 
 export function DesktopDownloadModal({ isOpen, onClose }: DesktopDownloadModalProps) {
-  if (!isOpen) return null;
+  const [mounted, setMounted] = useState(false);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fade-in">
-      <div className="relative w-full max-w-xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || !mounted) return null;
+
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-xl rounded-2xl border border-border bg-card p-6 shadow-2xl max-h-[92vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+          className="absolute top-4 right-4 rounded-lg p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
+          aria-label="Close"
         >
           <X className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-indigo-600 text-primary-foreground shadow-lg shadow-primary/20">
+        <div className="flex items-center gap-3.5 mb-4 pr-8">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-indigo-600 text-primary-foreground shadow-lg shadow-primary/20">
             <Monitor className="h-6 w-6" />
           </div>
           <div>
@@ -101,7 +123,7 @@ export function DesktopDownloadModal({ isOpen, onClose }: DesktopDownloadModalPr
           <a
             href="/api/v1/download-desktop"
             download="TechyBoy-AI-Platform-Setup.exe"
-            className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-xs font-bold text-primary-foreground shadow-md hover:opacity-90 transition-opacity"
+            className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-xs font-bold text-primary-foreground shadow-md hover:opacity-90 transition-opacity cursor-pointer"
           >
             <Download className="h-4 w-4" />
             <span>Download for Windows (.exe)</span>
@@ -109,7 +131,7 @@ export function DesktopDownloadModal({ isOpen, onClose }: DesktopDownloadModalPr
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-border px-4 py-3 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-border px-4 py-3 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
           >
             Close
           </button>
@@ -117,4 +139,6 @@ export function DesktopDownloadModal({ isOpen, onClose }: DesktopDownloadModalPr
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 }

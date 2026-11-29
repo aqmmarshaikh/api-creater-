@@ -26,7 +26,6 @@ import {
   Smartphone,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
-import { MobileInstallModal } from "@/components/layout/mobile-install-modal";
 
 interface SidebarProps {
   onCloseMobile?: () => void;
@@ -35,7 +34,6 @@ interface SidebarProps {
 export function Sidebar({ onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const { user, isAdmin, logout } = useAuth();
-  const [mobileModalOpen, setMobileModalOpen] = React.useState(false);
 
   const mainNav = [
     { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
@@ -132,10 +130,13 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
               <ExternalLink className="h-3 w-3 opacity-60" />
             </a>
 
-            <a
-              href="/api/v1/download-desktop"
-              download="TechyBoy-AI-Platform-Setup.exe"
-              className="flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+            <button
+              type="button"
+              onClick={() => {
+                if (onCloseMobile) onCloseMobile();
+                window.dispatchEvent(new CustomEvent("open-desktop-download-modal"));
+              }}
+              className="w-full flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 transition-colors cursor-pointer text-left"
               title="Download TechyBoy AI Platform Native Desktop App (.exe)"
             >
               <span className="flex items-center gap-3">
@@ -143,13 +144,13 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
                 Desktop App (.exe)
               </span>
               <Download className="h-3.5 w-3.5 opacity-80" />
-            </a>
+            </button>
 
             <button
               type="button"
               onClick={() => {
                 if (onCloseMobile) onCloseMobile();
-                setMobileModalOpen(true);
+                window.dispatchEvent(new CustomEvent("open-mobile-install-modal"));
               }}
               className="w-full flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer text-left"
               title="Install TechyBoy Mobile App on Android or iPhone"
@@ -202,11 +203,6 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
           </button>
         </div>
       </div>
-
-      <MobileInstallModal
-        isOpen={mobileModalOpen}
-        onClose={() => setMobileModalOpen(false)}
-      />
     </aside>
   );
 }

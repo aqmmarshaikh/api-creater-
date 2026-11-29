@@ -1,11 +1,33 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
+import { MobileInstallModal } from "./mobile-install-modal";
+import { DesktopDownloadModal } from "./desktop-download-modal";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileInstallOpen, setMobileInstallOpen] = useState(false);
+  const [desktopDownloadOpen, setDesktopDownloadOpen] = useState(false);
+
+  useEffect(() => {
+    const handleOpenMobile = () => {
+      setMobileMenuOpen(false);
+      setMobileInstallOpen(true);
+    };
+    const handleOpenDesktop = () => {
+      setMobileMenuOpen(false);
+      setDesktopDownloadOpen(true);
+    };
+
+    window.addEventListener("open-mobile-install-modal", handleOpenMobile);
+    window.addEventListener("open-desktop-download-modal", handleOpenDesktop);
+    return () => {
+      window.removeEventListener("open-mobile-install-modal", handleOpenMobile);
+      window.removeEventListener("open-desktop-download-modal", handleOpenDesktop);
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -34,6 +56,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* Global Modals Mounted at Shell Root (Teleported to document.body) */}
+      <MobileInstallModal
+        isOpen={mobileInstallOpen}
+        onClose={() => setMobileInstallOpen(false)}
+      />
+      <DesktopDownloadModal
+        isOpen={desktopDownloadOpen}
+        onClose={() => setDesktopDownloadOpen(false)}
+      />
     </div>
   );
 }

@@ -6,8 +6,6 @@ import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
 import { Badge } from "@/components/ui/badge";
 import { CommandPalette } from "@/components/layout/command-palette";
-import { DesktopDownloadModal } from "@/components/layout/desktop-download-modal";
-import { MobileInstallModal } from "@/components/layout/mobile-install-modal";
 
 interface TopbarProps {
   onOpenMobileMenu: () => void;
@@ -17,8 +15,6 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [commandOpen, setCommandOpen] = useState(false);
-  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
-  const [mobileInstallModalOpen, setMobileInstallModalOpen] = useState(false);
   const [isDesktopNative, setIsDesktopNative] = useState(false);
 
   useEffect(() => {
@@ -82,7 +78,7 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
 
           {/* Mobile App Install Trigger */}
           <button
-            onClick={() => setMobileInstallModalOpen(true)}
+            onClick={() => window.dispatchEvent(new CustomEvent("open-mobile-install-modal"))}
             className="flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2 py-1 text-xs font-semibold text-emerald-400 transition-all cursor-pointer"
             title="Download / Install Mobile App (Android APK & iOS)"
           >
@@ -99,7 +95,7 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
             </div>
           ) : (
             <button
-              onClick={() => setDownloadModalOpen(true)}
+              onClick={() => window.dispatchEvent(new CustomEvent("open-desktop-download-modal"))}
               className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 hover:bg-primary/20 hover:border-primary px-2.5 py-1 text-xs font-semibold text-primary transition-all cursor-pointer"
               title="Download Native Windows Desktop App"
             >
@@ -138,18 +134,6 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
 
       {/* Command Palette Modal */}
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
-
-      {/* Global Desktop App Download Modal */}
-      <DesktopDownloadModal
-        isOpen={downloadModalOpen}
-        onClose={() => setDownloadModalOpen(false)}
-      />
-
-      {/* Global Mobile App Install Modal (Android & iOS) */}
-      <MobileInstallModal
-        isOpen={mobileInstallModalOpen}
-        onClose={() => setMobileInstallModalOpen(false)}
-      />
     </>
   );
 }
