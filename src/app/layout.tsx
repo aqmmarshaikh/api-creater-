@@ -1,13 +1,35 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/auth-context";
 import { ToastProvider } from "@/components/ui/toast";
 import { ThemeProvider } from "@/context/theme-context";
 import { LoadingProvider } from "@/context/loading-context";
+import { PwaRegistrar } from "@/components/pwa-registrar";
 
 export const metadata: Metadata = {
   title: "TechyBoy API Platform — SaaS Developer Infrastructure",
   description: "Create, manage, and securely rate-limit 5-slot API keys with 100-request quotas and 3-day lifetime policies.",
+  manifest: "/manifest.json",
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "TechyBoy",
+  },
+  formatDetection: {
+    telephone: false,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0f172a",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -62,6 +84,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased transition-colors duration-200">
+        <PwaRegistrar />
         <ThemeProvider>
           <ToastProvider>
             <LoadingProvider>

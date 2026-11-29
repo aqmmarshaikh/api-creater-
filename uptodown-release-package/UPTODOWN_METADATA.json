@@ -1,0 +1,56 @@
+{
+  "appName": "TechyBoy AI Platform",
+  "shortName": "TechyBoy",
+  "packageName": "com.techyboy.platform",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "developer": {
+    "name": "TechyBoy Team",
+    "contact": "https://github.com/aqmmarshaikh",
+    "website": "https://techyapi.vercel.app"
+  },
+  "category": "Development / Utilities",
+  "license": "Free",
+  "platformsSupported": [
+    "Windows (x64)",
+    "Android (5.0+)",
+    "iOS / Web PWA"
+  ],
+  "shortDescription": "Reverse-engineer single page websites, extract design tokens, test live on localhost, and generate clean Next.js code.",
+  "fullDescription": "TechyBoy AI Platform is a high-performance developer workspace and reverse-engineering tool built for modern web developers, engineers, and product designers.\n\nKey Features:\n• CloneForge AI: Provide any single page URL. CloneForge extracts the exact DOM hierarchy, typography, colors, SVGs, and tokens, synthesizes a complete Next.js 14 codebase, and lets you test it live on localhost or download as a .ZIP.\n• Websites Intelligence: Deep-crawls web pages to reveal their UI architecture, fonts, color palettes, and tech stacks.\n• API Key Management: Secure 5-slot quota manager with 100-request policies and automated rotation.\n• Offline Workspace: Built-in local caching and ServiceWorker support allow you to inspect projects and view blueprints even without an active internet connection.\n• Cross-Platform Performance: Native Windows 64-bit desktop application with zero execution timeouts, standalone Android APK, and zero-install iOS Progressive Web App.",
+  "technicalSpecs": {
+    "windows": {
+      "file": "windows-pc/TechyBoy-AI-Platform-Setup.exe",
+      "architecture": "x64",
+      "minOS": "Windows 10 64-bit",
+      "sizeBytes": 180736
+    },
+    "android": {
+      "file": "android/TechyBoy-AI-Platform.apk",
+      "packageId": "com.techyboy.platform",
+      "minSdk": 21,
+      "targetSdk": 34,
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ],
+      "sizeBytes": 614467
+    },
+    "iosWeb": {
+      "url": "https://techyapi.vercel.app/dashboard",
+      "manifest": "https://techyapi.vercel.app/manifest.json",
+      "display": "standalone"
+    }
+  },
+  "tags": [
+    "developer-tools",
+    "reverse-engineering",
+    "cloneforge",
+    "web-scraper",
+    "nextjs",
+    "offline-tools",
+    "api-management",
+    "code-generator"
+  ],
+  "releaseNotes": "Initial launch of TechyBoy AI Platform Universal Edition. Features single-page CloneForge synthesizer, Windows desktop studio with zero cloud timeouts, Android standalone APK, and edge-to-edge iOS mobile support."
+}

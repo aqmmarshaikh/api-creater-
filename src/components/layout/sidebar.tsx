@@ -23,8 +23,10 @@ import {
   Wand2,
   Monitor,
   Download,
+  Smartphone,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { MobileInstallModal } from "@/components/layout/mobile-install-modal";
 
 interface SidebarProps {
   onCloseMobile?: () => void;
@@ -33,6 +35,7 @@ interface SidebarProps {
 export function Sidebar({ onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const { user, isAdmin, logout } = useAuth();
+  const [mobileModalOpen, setMobileModalOpen] = React.useState(false);
 
   const mainNav = [
     { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
@@ -141,6 +144,22 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
               </span>
               <Download className="h-3.5 w-3.5 opacity-80" />
             </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onCloseMobile) onCloseMobile();
+                setMobileModalOpen(true);
+              }}
+              className="w-full flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer text-left"
+              title="Install TechyBoy Mobile App on Android or iPhone"
+            >
+              <span className="flex items-center gap-3">
+                <Smartphone className="h-4 w-4 shrink-0 text-emerald-400" />
+                Mobile App (Android/iOS)
+              </span>
+              <Download className="h-3.5 w-3.5 opacity-80" />
+            </button>
           </div>
         </div>
 
@@ -183,6 +202,11 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
           </button>
         </div>
       </div>
+
+      <MobileInstallModal
+        isOpen={mobileModalOpen}
+        onClose={() => setMobileModalOpen(false)}
+      />
     </aside>
   );
 }

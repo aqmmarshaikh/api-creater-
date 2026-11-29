@@ -1,0 +1,14 @@
+{
+  "platform": "iOS / Web PWA",
+  "name": "TechyBoy AI Platform",
+  "shortName": "TechyBoy",
+  "startUrl": "https://techyapi.vercel.app/dashboard",
+  "manifestUrl": "https://techyapi.vercel.app/manifest.json",
+  "offlineSupport": true,
+  "displayMode": "standalone",
+  "viewport": "viewport-fit=cover, width=device-width, initial-scale=1",
+  "appleTouchIcon": "https://techyapi.vercel.app/apple-touch-icon.png",
+  "themeColor": "#0f172a",
+  "backgroundColor": "#090d16",
+  "instructions": "On iPhone/iPad Safari, tap Share (⎋) -> 'Add to Home Screen' (⊞). The app runs full-screen with offline caching."
+}

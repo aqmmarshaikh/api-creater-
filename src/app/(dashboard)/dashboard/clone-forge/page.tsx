@@ -612,67 +612,68 @@ export default function CloneForgePage() {
           {/* Tab Navigation & Viewport Controls */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-2 gap-3">
             {/* View Tabs */}
-            <div className="flex items-center gap-1 bg-secondary/50 p-1 rounded-lg border border-border/80">
+            <div className="flex items-center gap-1 bg-secondary/50 p-1 rounded-lg border border-border/80 overflow-x-auto max-w-full">
               <button
                 type="button"
                 onClick={() => setActiveTab("preview")}
-                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 sm:gap-2 rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                   activeTab === "preview"
                     ? "bg-card text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Eye className="h-3.5 w-3.5" />
-                <span>Live Interactive Preview</span>
+                <Eye className="h-3.5 w-3.5 shrink-0" />
+                <span>Preview</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab("code")}
-                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 sm:gap-2 rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                   activeTab === "code"
                     ? "bg-card text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Code2 className="h-3.5 w-3.5" />
-                <span>Codebase Explorer ({codebase.stats.totalFiles})</span>
+                <Code2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Code ({codebase.stats.totalFiles})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab("blueprint")}
-                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 sm:gap-2 rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                   activeTab === "blueprint"
                     ? "bg-card text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Layers className="h-3.5 w-3.5" />
-                <span>Extracted Tokens & APIs</span>
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span>Tokens & APIs</span>
               </button>
             </div>
 
             {/* Viewport switchers & Refresh for Preview tab */}
             {activeTab === "preview" && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   title="Deep Re-crawl Page (Headless Chromium)"
                   onClick={() => handleGenerate(undefined, true)}
                   disabled={isGenerating}
-                  className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                  className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
                 >
                   <RotateCw className={`h-3.5 w-3.5 ${isGenerating ? "animate-spin" : ""}`} />
-                  <span>Deep Re-crawl</span>
+                  <span className="hidden xs:inline">Deep Re-crawl</span>
+                  <span className="xs:hidden">Re-crawl</span>
                 </button>
 
                 <button
                   type="button"
                   title="Reload Preview Frame"
                   onClick={() => setIframeKey((prev) => prev + 1)}
-                  className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-secondary/50 px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                  className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-secondary/50 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
                 >
                   <RotateCw className="h-3.5 w-3.5" />
-                  <span>Reload Frame</span>
+                  <span className="hidden xs:inline">Reload</span>
                 </button>
 
                 <div className="flex items-center gap-1 bg-secondary/50 p-1 rounded-lg border border-border/80 text-muted-foreground">
@@ -712,7 +713,7 @@ export default function CloneForgePage() {
                   type="button"
                   title="Full Screen View (Esc to exit)"
                   onClick={() => setIsFullscreen(true)}
-                  className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-secondary/50 px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                  className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-secondary/50 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
                 >
                   <Maximize2 className="h-3.5 w-3.5 text-primary" />
                   <span className="hidden sm:inline">Full Screen</span>
@@ -723,24 +724,24 @@ export default function CloneForgePage() {
 
           {/* TAB 1: Live Interactive Preview */}
           {activeTab === "preview" && (
-            <div className="rounded-xl border border-border bg-card p-4 shadow-sm space-y-3">
+            <div className="rounded-xl border border-border bg-card p-3 sm:p-4 shadow-sm space-y-3">
               <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
                 <div className="flex items-center gap-2">
                   <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Interactive Localhost Sandbox • Live Rendering</span>
+                  <span className="truncate">Interactive Sandbox • Live</span>
                 </div>
-                <span>Viewport: {viewportMode === "desktop" ? "100% Full Width" : viewportMode === "tablet" ? "768px Tablet" : "375px Mobile"}</span>
+                <span className="text-[11px] font-mono shrink-0">{viewportMode === "desktop" ? "100%" : viewportMode === "tablet" ? "768px" : "375px"}</span>
               </div>
 
               {/* Sandbox Iframe Container */}
-              <div className="flex justify-center bg-slate-900/10 dark:bg-black/40 rounded-xl p-3 border border-border/60 overflow-hidden">
+              <div className="flex justify-center bg-slate-900/10 dark:bg-black/40 rounded-xl p-1.5 sm:p-3 border border-border/60 overflow-hidden">
                 <div
-                  className={`transition-all duration-300 rounded-lg overflow-hidden shadow-2xl border border-border bg-white ${
+                  className={`transition-all duration-300 rounded-lg overflow-hidden shadow-2xl border border-border bg-white max-w-full ${
                     viewportMode === "desktop"
-                      ? "w-full h-[680px]"
+                      ? "w-full h-[520px] sm:h-[680px]"
                       : viewportMode === "tablet"
-                      ? "w-[768px] h-[680px]"
-                      : "w-[375px] h-[680px]"
+                      ? "w-[768px] h-[520px] sm:h-[680px]"
+                      : "w-[375px] h-[520px] sm:h-[680px]"
                   }`}
                 >
                   <iframe
@@ -760,8 +761,8 @@ export default function CloneForgePage() {
           {activeTab === "code" && (
             <div className="grid grid-cols-1 md:grid-cols-12 rounded-xl border border-border bg-card shadow-sm overflow-hidden min-h-[600px]">
               {/* File Tree (Col 4) */}
-              <div className="md:col-span-4 border-r border-border bg-muted/20 p-3 space-y-2">
-                <div className="flex items-center gap-2 px-2 py-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="md:col-span-4 border-b md:border-b-0 md:border-r border-border bg-muted/20 p-3 space-y-2 max-h-48 md:max-h-[650px] overflow-y-auto">
+                <div className="flex items-center gap-2 px-2 py-1 text-xs font-bold uppercase tracking-wider text-muted-foreground sticky top-0 bg-muted/20 backdrop-blur-sm z-10">
                   <FolderTree className="h-3.5 w-3.5" />
                   <span>Project Files ({fileList.length})</span>
                 </div>
@@ -788,17 +789,17 @@ export default function CloneForgePage() {
               </div>
 
               {/* Code Viewer (Col 8) */}
-              <div className="md:col-span-8 flex flex-col bg-slate-950 text-slate-100">
+              <div className="md:col-span-8 flex flex-col bg-slate-950 text-slate-100 min-h-[350px]">
                 {/* File Header Bar */}
-                <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/80 px-4 py-2.5 text-xs">
-                  <div className="flex items-center gap-2 font-mono text-slate-300">
-                    <FileCode className="h-3.5 w-3.5 text-primary" />
-                    <span>{selectedFile}</span>
+                <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/80 px-3 sm:px-4 py-2.5 text-xs">
+                  <div className="flex items-center gap-2 font-mono text-slate-300 min-w-0">
+                    <FileCode className="h-3.5 w-3.5 text-primary shrink-0" />
+                    <span className="truncate">{selectedFile}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopyCode(codebase.files[selectedFile] || "")}
-                    className="flex items-center gap-1.5 rounded bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors"
+                    className="flex items-center gap-1.5 rounded bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors shrink-0"
                   >
                     {copiedFile ? (
                       <>
@@ -808,15 +809,15 @@ export default function CloneForgePage() {
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" />
-                        <span>Copy File</span>
+                        <span>Copy</span>
                       </>
                     )}
                   </button>
                 </div>
 
                 {/* Preformatted Code Viewer */}
-                <div className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
-                  <pre className="whitespace-pre-wrap">{codebase.files[selectedFile] || "// File content empty"}</pre>
+                <div className="flex-1 overflow-auto p-3 sm:p-4 font-mono text-xs leading-relaxed text-slate-200">
+                  <pre className="whitespace-pre-wrap break-all sm:break-normal">{codebase.files[selectedFile] || "// File content empty"}</pre>
                 </div>
               </div>
             </div>

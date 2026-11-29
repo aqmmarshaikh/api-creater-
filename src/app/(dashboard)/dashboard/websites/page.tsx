@@ -261,7 +261,7 @@ export default function WebsitesPage() {
                 )}
               </CardContent>
 
-              <CardFooter className="pt-2 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground relative">
+              <CardFooter className="pt-2 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground relative">
                 <span>Created {formatRelativeTime(snap.createdAt)}</span>
                 <div className="flex items-center gap-1.5 snapshot-action-menu-container">
                   <Button
