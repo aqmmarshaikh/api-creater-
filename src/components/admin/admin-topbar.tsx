@@ -1,9 +1,9 @@
 "use client";
 
 import React from "react";
-import { Menu, ShieldAlert, Sun, Moon, Search } from "lucide-react";
+import { Menu, ShieldAlert, Search } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
-import { useTheme } from "@/context/theme-context";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 
@@ -13,7 +13,6 @@ interface AdminTopbarProps {
 
 export function AdminTopbar({ onOpenMobileMenu }: AdminTopbarProps) {
   const { firebaseUser } = useAuth();
-  const { theme, toggleTheme } = useTheme();
 
   return (
     <header className="sticky top-0 z-30 flex h-14 w-full items-center justify-between border-b border-border bg-background/80 px-4 sm:px-6 backdrop-blur-md transition-colors">
@@ -47,18 +46,7 @@ export function AdminTopbar({ onOpenMobileMenu }: AdminTopbarProps) {
         </Link>
 
         {/* Theme Toggle Button */}
-        <button
-          onClick={toggleTheme}
-          aria-label="Toggle Theme"
-          className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-secondary/30 hover:bg-secondary hover:text-foreground text-muted-foreground transition-colors active:scale-95"
-          title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-        >
-          {theme === "dark" ? (
-            <Sun className="h-4 w-4 text-amber-400 transition-transform duration-200 hover:rotate-45" />
-          ) : (
-            <Moon className="h-4 w-4 text-sky-600 transition-transform duration-200 hover:-rotate-12" />
-          )}
-        </button>
+        <ThemeToggle />
 
         {/* Admin Account badge */}
         <div className="flex items-center gap-1.5 text-xs text-destructive bg-destructive/10 border border-destructive/20 px-2.5 py-0.5 rounded-full font-medium">

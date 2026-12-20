@@ -19,13 +19,6 @@ const ThemeContext = createContext<ThemeContextType>({
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("dark");
 
-  useEffect(() => {
-    const stored = localStorage.getItem("tb_theme") as Theme | null;
-    const initialTheme = stored === "light" ? "light" : "dark";
-    setThemeState(initialTheme);
-    applyTheme(initialTheme);
-  }, []);
-
   const applyTheme = (newTheme: Theme) => {
     const root = document.documentElement;
     if (newTheme === "dark") {
@@ -33,11 +26,25 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove("dark");
     }
+    root.style.colorScheme = newTheme;
   };
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("tb_theme") as Theme | null;
+      const initialTheme: Theme = stored === "light" ? "light" : "dark";
+      setThemeState(initialTheme);
+      applyTheme(initialTheme);
+    } catch {
+      applyTheme("dark");
+    }
+  }, []);
 
   const setTheme = (newTheme: Theme) => {
     setThemeState(newTheme);
-    localStorage.setItem("tb_theme", newTheme);
+    try {
+      localStorage.setItem("tb_theme", newTheme);
+    } catch {}
     applyTheme(newTheme);
   };
 

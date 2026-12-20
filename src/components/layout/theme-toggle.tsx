@@ -16,14 +16,17 @@ export function ThemeToggle({ className = "" }: ThemeToggleProps) {
     setMounted(true);
   }, []);
 
+  const isDark = mounted ? theme === "dark" : true;
+
   return (
     <button
+      type="button"
       onClick={toggleTheme}
       aria-label="Toggle Theme"
-      className={`flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/30 hover:bg-secondary hover:text-foreground text-muted-foreground transition-colors active:scale-95 ${className}`}
-      title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+      className={`flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/30 hover:bg-secondary hover:text-foreground text-muted-foreground transition-colors active:scale-95 cursor-pointer ${className}`}
+      title={mounted ? (isDark ? "Switch to Light Mode" : "Switch to Dark Mode") : "Toggle Theme"}
     >
-      {mounted && theme === "dark" ? (
+      {isDark ? (
         <Sun className="h-4 w-4 text-amber-400 transition-transform duration-200 hover:rotate-45" />
       ) : (
         <Moon className="h-4 w-4 text-sky-600 transition-transform duration-200 hover:-rotate-12" />

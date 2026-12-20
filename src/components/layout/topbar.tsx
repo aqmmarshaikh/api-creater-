@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Menu, Search, ShieldCheck, Sun, Moon, Monitor, Smartphone } from "lucide-react";
+import { Menu, Search, ShieldCheck, Monitor, Smartphone } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
-import { useTheme } from "@/context/theme-context";
 import { Badge } from "@/components/ui/badge";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 
 interface TopbarProps {
   onOpenMobileMenu: () => void;
@@ -13,7 +13,6 @@ interface TopbarProps {
 
 export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const { user } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const [commandOpen, setCommandOpen] = useState(false);
   const [isDesktopNative, setIsDesktopNative] = useState(false);
 
@@ -105,18 +104,7 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
           )}
 
           {/* Theme Toggle Button */}
-          <button
-            onClick={toggleTheme}
-            aria-label="Toggle Theme"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border/80 bg-secondary/30 hover:bg-secondary hover:text-foreground text-muted-foreground transition-colors active:scale-95"
-            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-          >
-            {theme === "dark" ? (
-              <Sun className="h-4 w-4 text-amber-400 transition-transform duration-200 hover:rotate-45" />
-            ) : (
-              <Moon className="h-4 w-4 text-sky-600 transition-transform duration-200 hover:-rotate-12" />
-            )}
-          </button>
+          <ThemeToggle />
 
           {/* Account status badge */}
           {user?.status === "active" ? (
