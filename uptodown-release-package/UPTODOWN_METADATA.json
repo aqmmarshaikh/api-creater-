@@ -17,8 +17,20 @@
     "Android (5.0+)",
     "iOS / Web PWA"
   ],
-  "shortDescription": "Reverse-engineer single page websites, extract design tokens, test live on localhost, and generate clean Next.js code.",
-  "fullDescription": "TechyBoy AI Platform is a high-performance developer workspace and reverse-engineering tool built for modern web developers, engineers, and product designers.\n\nKey Features:\n• CloneForge AI: Provide any single page URL. CloneForge extracts the exact DOM hierarchy, typography, colors, SVGs, and tokens, synthesizes a complete Next.js 14 codebase, and lets you test it live on localhost or download as a .ZIP.\n• Websites Intelligence: Deep-crawls web pages to reveal their UI architecture, fonts, color palettes, and tech stacks.\n• API Key Management: Secure 5-slot quota manager with 100-request policies and automated rotation.\n• Offline Workspace: Built-in local caching and ServiceWorker support allow you to inspect projects and view blueprints even without an active internet connection.\n• Cross-Platform Performance: Native Windows 64-bit desktop application with zero execution timeouts, standalone Android APK, and zero-install iOS Progressive Web App.",
+  "shortDescription": "Clone web pages, extract design tokens, and generate Next.js apps.",
+  "fullDescription": "TechyBoy AI Platform is an advanced developer workspace and reverse-engineering suite created for modern software engineers, frontend developers, and product designers.\n\nKey Highlights:\n• CloneForge AI Studio: Input any single-page URL to extract its live DOM structure, typography, color palettes, and SVG assets, synthesizing a fully functional Next.js 14 codebase that can be tested on localhost or exported as a clean .ZIP project.\n• Website Intelligence: Deep-crawl public web applications to inspect UI architecture, fonts, and responsive CSS variables.\n• API Key & Quota Gateway: Built-in 5-slot quota manager with 100-request policies and automated key rotation.\n• Offline-Ready Capabilities: Local storage caching and ServiceWorker synchronization allow you to review blueprints and inspect components even when offline.\n• Universal Multi-Platform: Native Windows 64-bit desktop client with zero execution timeouts, standalone Android APK, and zero-install iOS Progressive Web App.",
+  "storeAssets": {
+    "featuredImages": [
+      "store-assets/featured-image-1.png",
+      "store-assets/featured-image-2.png"
+    ],
+    "screenshots": [
+      "store-assets/TechyBoy-Screenshot-1-CloneForge.png",
+      "store-assets/TechyBoy-Screenshot-2-Dashboard.png",
+      "store-assets/TechyBoy-Screenshot-3-Websites.png",
+      "store-assets/TechyBoy-Screenshot-4-CrossPlatform.png"
+    ]
+  },
   "technicalSpecs": {
     "windows": {
       "file": "windows-pc/TechyBoy-AI-Platform-Setup.exe",
