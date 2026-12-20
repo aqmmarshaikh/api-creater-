@@ -1,14 +1,182 @@
+import * as cheerio from "cheerio";
+import * as ts from "typescript";
+
+export interface HtmlToJsxResult {
+  jsx: string;
+  extractedStyles: string[];
+  usedFallback: boolean;
+}
+
+const VOID_TAGS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
+
+const BOOLEAN_ATTRS = new Set([
+  "allowFullScreen",
+  "async",
+  "autoFocus",
+  "autoPlay",
+  "controls",
+  "default",
+  "defer",
+  "disabled",
+  "formNoValidate",
+  "hidden",
+  "isMap",
+  "itemScope",
+  "loop",
+  "multiple",
+  "muted",
+  "noModule",
+  "noValidate",
+  "open",
+  "playsInline",
+  "readOnly",
+  "required",
+  "reversed",
+  "scoped",
+  "seamless",
+  "spellCheck",
+  "trueSpeed",
+]);
+
+const NUMERIC_ATTRS = new Set([
+  "tabIndex",
+  "colSpan",
+  "rowSpan",
+  "maxLength",
+  "minLength",
+  "rows",
+  "cols",
+  "start",
+  "span",
+  "size",
+]);
+
+const ATTR_MAP: Record<string, string> = {
+  class: "className",
+  for: "htmlFor",
+  tabindex: "tabIndex",
+  autocomplete: "autoComplete",
+  autofocus: "autoFocus",
+  autoplay: "autoPlay",
+  novalidate: "noValidate",
+  formnovalidate: "formNoValidate",
+  readonly: "readOnly",
+  colspan: "colSpan",
+  rowspan: "rowSpan",
+  contenteditable: "contentEditable",
+  crossorigin: "crossOrigin",
+  enctype: "encType",
+  maxlength: "maxLength",
+  minlength: "minLength",
+  srcset: "srcSet",
+  usemap: "useMap",
+  ismap: "isMap",
+  frameborder: "frameBorder",
+  allowfullscreen: "allowFullScreen",
+  fetchpriority: "fetchPriority",
+  referrerpolicy: "referrerPolicy",
+  playsinline: "playsInline",
+  spellcheck: "spellCheck",
+  inputmode: "inputMode",
+  enterkeyhint: "enterKeyHint",
+  datetime: "dateTime",
+  accesskey: "accessKey",
+  charset: "charSet",
+  httpEquiv: "httpEquiv",
+  "http-equiv": "httpEquiv",
+  acceptcharset: "acceptCharset",
+  "accept-charset": "acceptCharset",
+  nomodule: "noModule",
+  // SVG attributes
+  viewbox: "viewBox",
+  preserveaspectratio: "preserveAspectRatio",
+  gradientunits: "gradientUnits",
+  gradienttransform: "gradientTransform",
+  spreadmethod: "spreadMethod",
+  patternunits: "patternUnits",
+  patterntransform: "patternTransform",
+  patterncontentunits: "patternContentUnits",
+  clippathunits: "clipPathUnits",
+  maskunits: "maskUnits",
+  maskcontentunits: "maskContentUnits",
+  filterunits: "filterUnits",
+  primitiveunits: "primitiveUnits",
+  "stroke-width": "strokeWidth",
+  "stroke-linecap": "strokeLinecap",
+  "stroke-linejoin": "strokeLinejoin",
+  "stroke-miterlimit": "strokeMiterlimit",
+  "stroke-dasharray": "strokeDasharray",
+  "stroke-dashoffset": "strokeDashoffset",
+  "stroke-opacity": "strokeOpacity",
+  "fill-rule": "fillRule",
+  "fill-opacity": "fillOpacity",
+  "clip-rule": "clipRule",
+  "clip-path": "clipPath",
+  "stop-color": "stopColor",
+  "stop-opacity": "stopOpacity",
+  "flood-color": "floodColor",
+  "flood-opacity": "floodOpacity",
+  "lighting-color": "lightingColor",
+  "color-interpolation": "colorInterpolation",
+  "color-interpolation-filters": "colorInterpolationFilters",
+  "text-anchor": "textAnchor",
+  "dominant-baseline": "dominantBaseline",
+  "alignment-baseline": "alignmentBaseline",
+  "baseline-shift": "baselineShift",
+  "font-size": "fontSize",
+  "font-family": "fontFamily",
+  "font-weight": "fontWeight",
+  "font-style": "fontStyle",
+  "letter-spacing": "letterSpacing",
+  "word-spacing": "wordSpacing",
+  "text-decoration": "textDecoration",
+  "marker-start": "markerStart",
+  "marker-mid": "markerMid",
+  "marker-end": "markerEnd",
+  "shape-rendering": "shapeRendering",
+  "image-rendering": "imageRendering",
+  "pointer-events": "pointerEvents",
+  "vector-effect": "vectorEffect",
+  "paint-order": "paintOrder",
+  "xmlns:xlink": "xmlnsXlink",
+  "xlink:href": "xlinkHref",
+  "xlink:title": "xlinkTitle",
+  "xml:space": "xmlSpace",
+  "xml:lang": "xmlLang",
+  // Microdata
+  itemprop: "itemProp",
+  itemscope: "itemScope",
+  itemtype: "itemType",
+  itemid: "itemID",
+  itemref: "itemRef",
+};
+
 export class HtmlToJsxService {
   /**
    * Converts a CSS style string (e.g. "color: red; font-size: 14px;")
-   * into a valid React JSX style object expression string:
-   * e.g. '{{ color: "red", fontSize: "14px" }}'
+   * into a valid React JSX style object expression string.
    */
   public static styleStringToJsx(styleStr: string): string {
     if (!styleStr || !styleStr.trim()) return "{{}}";
 
     const declarations = styleStr.split(";").filter((d) => d.includes(":"));
     const styleObj: Record<string, string> = {};
+    let needsCssPropertiesCast = false;
 
     for (const decl of declarations) {
       const colonIdx = decl.indexOf(":");
@@ -18,104 +186,272 @@ export class HtmlToJsxService {
       const val = decl.slice(colonIdx + 1).trim();
       if (!rawProp || !val) continue;
 
-      // Handle CSS custom properties (--primary-color: #fff)
+      // Skip malformed CSS keys
+      if (!/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(rawProp)) continue;
+
       if (rawProp.startsWith("--")) {
         styleObj[rawProp] = val;
+        needsCssPropertiesCast = true;
         continue;
       }
 
-      // Convert kebab-case to camelCase
-      const camelProp = rawProp.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+      let camelProp: string;
+      if (rawProp.startsWith("-ms-")) {
+        camelProp = "ms" + rawProp.slice(4).replace(/-([a-z])/g, (_, l) => l.toUpperCase());
+      } else if (rawProp.startsWith("-webkit-") || rawProp.startsWith("-moz-") || rawProp.startsWith("-o-")) {
+        const withoutLeadingDash = rawProp.slice(1);
+        camelProp = withoutLeadingDash.charAt(0).toUpperCase() +
+          withoutLeadingDash.slice(1).replace(/-([a-z])/g, (_, l) => l.toUpperCase());
+      } else {
+        camelProp = rawProp.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+      }
+
       styleObj[camelProp] = val;
     }
 
-    // Serialize to JSX expression format
-    const pairs = Object.entries(styleObj)
-      .map(([k, v]) => `"${k}": "${v.replace(/"/g, '\\"')}"`)
+    const entries = Object.entries(styleObj);
+    if (entries.length === 0) return "{{}}";
+
+    const pairs = entries
+      .map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`)
       .join(", ");
 
-    return `{{ ${pairs} }}`;
+    return needsCssPropertiesCast
+      ? `{{ ${pairs} } as React.CSSProperties}`
+      : `{{ ${pairs} }}`;
+  }
+
+  private static escapeJsxText(text: string): string {
+    return text
+      .replace(/\{/g, "{'{'}")
+      .replace(/\}/g, "{'}'}")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  private static formatAttrValue(val: string): string {
+    return JSON.stringify(val);
+  }
+
+  private static serializeNode($: cheerio.CheerioAPI, node: any, extractedStyles: string[]): string {
+    if (!node) return "";
+
+    if (node.type === "comment" || node.type === "directive") {
+      return "";
+    }
+
+    if (node.type === "text") {
+      const raw = node.data || "";
+      if (!raw.trim()) {
+        // Preserve single space between inline elements
+        return raw.includes(" ") || raw.includes("\n") ? " " : "";
+      }
+      return this.escapeJsxText(raw);
+    }
+
+    if (node.type === "style") {
+      const cssText = $(node).text();
+      if (cssText && cssText.trim()) {
+        extractedStyles.push(cssText.trim());
+      }
+      return "";
+    }
+
+    if (node.type === "script") {
+      return "";
+    }
+
+    if (node.type !== "tag") {
+      return "";
+    }
+
+    const tagName = (node.tagName || node.name || "").toLowerCase();
+    if (!tagName || !/^[a-z][a-z0-9-]*$/.test(tagName)) {
+      return "";
+    }
+
+    // Strip embedded <style>, <script>, <noscript> tags
+    if (tagName === "style") {
+      const cssText = $(node).text();
+      if (cssText && cssText.trim()) {
+        extractedStyles.push(cssText.trim());
+      }
+      return "";
+    }
+    if (tagName === "script" || tagName === "noscript") {
+      return "";
+    }
+
+    const attribs: Record<string, string> = node.attribs || {};
+    const jsxAttrs: string[] = [];
+    const seenAttrs = new Set<string>();
+
+    for (const [rawKey, rawVal] of Object.entries(attribs)) {
+      const lowerKey = rawKey.toLowerCase();
+
+      // Drop inline string event handlers (onclick, onload, etc.) - they break React & TS
+      if (/^on[a-z]+$/i.test(lowerKey)) continue;
+
+      // Drop invalid attribute names (Vue/Alpine @click, :class, etc.)
+      let mappedKey = ATTR_MAP[lowerKey] || rawKey;
+      if (lowerKey === "selected" && tagName === "option") {
+        // React warns/errors on <option selected>
+        continue;
+      }
+
+      if (lowerKey === "checked" && tagName === "input") {
+        mappedKey = "defaultChecked";
+      } else if (lowerKey === "value" && (tagName === "input" || tagName === "textarea" || tagName === "select")) {
+        mappedKey = "defaultValue";
+      }
+
+      // Only allow valid JSX attribute identifiers
+      if (!/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(mappedKey)) {
+        continue;
+      }
+
+      // data-* and aria-* stay lowercase
+      if (lowerKey.startsWith("data-") || lowerKey.startsWith("aria-")) {
+        mappedKey = lowerKey;
+      }
+
+      if (seenAttrs.has(mappedKey)) continue;
+      seenAttrs.add(mappedKey);
+
+      const valStr = typeof rawVal === "string" ? rawVal : String(rawVal ?? "");
+
+      if (mappedKey === "style") {
+        const styleExpr = this.styleStringToJsx(valStr);
+        if (styleExpr !== "{{}}") {
+          jsxAttrs.push(`style=${styleExpr}`);
+        }
+        continue;
+      }
+
+      if (mappedKey === "defaultChecked") {
+        const isChecked = valStr === "" || valStr.toLowerCase() === "checked" || valStr.toLowerCase() === "true";
+        jsxAttrs.push(`defaultChecked={${isChecked}}`);
+        continue;
+      }
+
+      if (BOOLEAN_ATTRS.has(mappedKey)) {
+        if (valStr.toLowerCase() === "false") {
+          jsxAttrs.push(`${mappedKey}={false}`);
+        } else {
+          jsxAttrs.push(`${mappedKey}={true}`);
+        }
+        continue;
+      }
+
+      if (NUMERIC_ATTRS.has(mappedKey)) {
+        const parsed = parseInt(valStr, 10);
+        if (!Number.isNaN(parsed)) {
+          jsxAttrs.push(`${mappedKey}={${parsed}}`);
+        }
+        continue;
+      }
+
+      // Special cases for common non-string React props
+      if (mappedKey === "crossOrigin" && valStr === "") {
+        jsxAttrs.push(`crossOrigin="anonymous"`);
+        continue;
+      }
+
+      jsxAttrs.push(`${mappedKey}=${this.formatAttrValue(valStr)}`);
+    }
+
+    // Add suppressHydrationWarning on elements that might be touched by client scripts
+    const attrString = jsxAttrs.length > 0 ? " " + jsxAttrs.join(" ") : "";
+
+    if (VOID_TAGS.has(tagName)) {
+      return `<${tagName}${attrString} />`;
+    }
+
+    // Special handling for <textarea>: children must be defaultValue or text, never raw HTML
+    if (tagName === "textarea") {
+      const innerText = $(node).text();
+      if (innerText && !seenAttrs.has("defaultValue")) {
+        return `<textarea${attrString} defaultValue=${JSON.stringify(innerText)} />`;
+      }
+      return `<textarea${attrString} />`;
+    }
+
+    const children = (node.children || [])
+      .map((child: any) => this.serializeNode($, child, extractedStyles))
+      .join("");
+
+    return `<${tagName}${attrString}>${children}</${tagName}>`;
   }
 
   /**
-   * Converts raw HTML markup into clean, 100% syntactically valid React JSX.
+   * Validates that a JSX expression string parses cleanly with the TypeScript compiler.
+   */
+  private static isValidTsx(jsxExpression: string): boolean {
+    const testCode = `import React from "react";\nexport function TestComponent() {\n  return (\n    ${jsxExpression}\n  );\n}\n`;
+    const result = ts.transpileModule(testCode, {
+      compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
+        target: ts.ScriptTarget.ES2020,
+      },
+      reportDiagnostics: true,
+    });
+    return !result.diagnostics || result.diagnostics.length === 0;
+  }
+
+  /**
+   * Converts raw HTML markup into 100% syntactically valid React JSX,
+   * extracting inline <style> blocks and guaranteeing zero compile errors.
+   */
+  public static convertWithStyles(html: string): HtmlToJsxResult {
+    if (!html || !html.trim()) {
+      return { jsx: "<></>", extractedStyles: [], usedFallback: false };
+    }
+
+    const extractedStyles: string[] = [];
+
+    try {
+      const $ = cheerio.load(html, { xmlMode: false }, false);
+      const rootNodes = $.root().contents().toArray();
+      const parts = rootNodes
+        .map((n) => this.serializeNode($, n, extractedStyles))
+        .filter((s) => s.trim().length > 0);
+
+      let jsx = "";
+      if (parts.length === 0) {
+        jsx = "<></>";
+      } else if (parts.length === 1 && parts[0].trim().startsWith("<")) {
+        jsx = parts[0].trim();
+      } else {
+        jsx = `<>\n      ${parts.join("\n      ")}\n    </>`;
+      }
+
+      if (this.isValidTsx(jsx)) {
+        return { jsx, extractedStyles, usedFallback: false };
+      }
+    } catch (err) {
+      console.warn("[HtmlToJsxService] Cheerio AST conversion failed, using safe fallback:", err);
+    }
+
+    // Safe Fallback: guaranteed 0% chance of JSX/TSX compile error on any malformed website
+    const sanitizedHtml = html
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+      .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, (match) => {
+        const inner = match.replace(/^<style[^>]*>/i, "").replace(/<\/style>$/i, "").trim();
+        if (inner) extractedStyles.push(inner);
+        return "";
+      });
+
+    return {
+      jsx: `<div suppressHydrationWarning dangerouslySetInnerHTML={{ __html: ${JSON.stringify(sanitizedHtml)} }} />`,
+      extractedStyles,
+      usedFallback: true,
+    };
+  }
+
+  /**
+   * Backwards-compatible helper returning only the JSX string.
    */
   public static convert(html: string): string {
-    if (!html) return "";
-
-    let jsx = html;
-
-    // 1. Remove HTML comments
-    jsx = jsx.replace(/<!--[\s\S]*?-->/g, "");
-
-    // 2. Remove script tags from JSX body (moved to layout/globals)
-    jsx = jsx.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "");
-
-    // 3. Convert class="..." and class='...' to className="..."
-    jsx = jsx.replace(/\bclass=(["'])(.*?)\1/gi, 'className="$2"');
-
-    // 4. Convert for="..." to htmlFor="..."
-    jsx = jsx.replace(/\bfor=(["'])(.*?)\1/gi, 'htmlFor="$2"');
-
-    // 5. Convert standard HTML attributes to camelCase
-    const attrReplacements: Array<[RegExp, string]> = [
-      [/\btabindex=(["'])(.*?)\1/gi, 'tabIndex="$2"'],
-      [/\bautocomplete=(["'])(.*?)\1/gi, 'autoComplete="$2"'],
-      [/\bautofocus\b/gi, "autoFocus"],
-      [/\bautoplay\b/gi, "autoPlay"],
-      [/\bnovalidate\b/gi, "noValidate"],
-      [/\breadonly\b/gi, "readOnly"],
-      [/\bcolspan=(["'])(.*?)\1/gi, 'colSpan="$2"'],
-      [/\browspan=(["'])(.*?)\1/gi, 'rowSpan="$2"'],
-      [/\bcontenteditable=(["'])(.*?)\1/gi, 'contentEditable="$2"'],
-      [/\bcrossorigin=(["'])(.*?)\1/gi, 'crossOrigin="$2"'],
-      [/\benctype=(["'])(.*?)\1/gi, 'encType="$2"'],
-      [/\bmaxlength=(["'])(.*?)\1/gi, 'maxLength="$2"'],
-      [/\bminlength=(["'])(.*?)\1/gi, 'minLength="$2"'],
-      [/\bsrcset=(["'])(.*?)\1/gi, 'srcSet="$2"'],
-      [/\busemap=(["'])(.*?)\1/gi, 'useMap="$2"'],
-    ];
-
-    for (const [regex, rep] of attrReplacements) {
-      jsx = jsx.replace(regex, rep);
-    }
-
-    // 6. Convert SVG attributes to camelCase
-    const svgAttrReplacements: Array<[RegExp, string]> = [
-      [/\bstroke-width=(["'])(.*?)\1/gi, 'strokeWidth="$2"'],
-      [/\bstroke-linecap=(["'])(.*?)\1/gi, 'strokeLinecap="$2"'],
-      [/\bstroke-linejoin=(["'])(.*?)\1/gi, 'strokeLinejoin="$2"'],
-      [/\bstroke-miterlimit=(["'])(.*?)\1/gi, 'strokeMiterlimit="$2"'],
-      [/\bstroke-dasharray=(["'])(.*?)\1/gi, 'strokeDasharray="$2"'],
-      [/\bstroke-dashoffset=(["'])(.*?)\1/gi, 'strokeDashoffset="$2"'],
-      [/\bfill-rule=(["'])(.*?)\1/gi, 'fillRule="$2"'],
-      [/\bclip-rule=(["'])(.*?)\1/gi, 'clipRule="$2"'],
-      [/\bclip-path=(["'])(.*?)\1/gi, 'clipPath="$2"'],
-      [/\bfill-opacity=(["'])(.*?)\1/gi, 'fillOpacity="$2"'],
-      [/\bstroke-opacity=(["'])(.*?)\1/gi, 'strokeOpacity="$2"'],
-      [/\bxmlns:xlink=(["'])(.*?)\1/gi, 'xmlnsXlink="$2"'],
-      [/\bxlink:href=(["'])(.*?)\1/gi, 'xlinkHref="$2"'],
-      [/\bxlink:title=(["'])(.*?)\1/gi, 'xlinkTitle="$2"'],
-    ];
-
-    for (const [regex, rep] of svgAttrReplacements) {
-      jsx = jsx.replace(regex, rep);
-    }
-
-    // 7. Convert inline style="..." to style={{ ... }}
-    jsx = jsx.replace(/\bstyle=(["'])(.*?)\1/gi, (_, __, styleContent) => {
-      const jsxStyle = this.styleStringToJsx(styleContent);
-      return `style=${jsxStyle}`;
-    });
-
-    // 8. Self-close void HTML tags
-    const voidTags = ["img", "input", "br", "hr", "meta", "link", "source", "col", "area", "base", "embed", "param", "track", "wbr"];
-    for (const tag of voidTags) {
-      // Matches <tag ...> that are not self-closed with />
-      const voidRegex = new RegExp(`<(${tag})((?:\\s+[^>]*?)?)(?<!\\/)>`, "gi");
-      jsx = jsx.replace(voidRegex, "<$1$2 />");
-    }
-
-    return jsx;
+    return this.convertWithStyles(html).jsx;
   }
 }
